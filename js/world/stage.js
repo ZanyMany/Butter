@@ -133,9 +133,9 @@ function cockpit(a, att, dt) {
 }
 const lookFrom = (px, py, pz, tx, ty, tz) => { camera.position.set(px, Math.max(py, floorY(px, pz)), pz); camera.up.set(0, 1, 0); camera.lookAt(tx, ty, tz); };
 function attract(a, t) { // slow orbit around the aircraft on final, framed so the menu text has room
-  const P = sim.P, R = P.chase[0] * (P.kind === 'prop' ? 0.86 : 0.92) * (portrait() ? 1.5 : 1), q = -0.62 + Math.sin(t * 0.05) * 0.32, psi = sim.attitude(a.q).psi, A = psi + Math.PI + q, y = R * (0.1 + 0.05 * Math.sin(t * 0.037));
+  const P = sim.P, R = P.chase[0] * (P.kind === 'prop' ? 0.86 : 0.92) * (portrait() ? 1.5 : H < 520 ? 1.28 : 1), q = -0.62 + Math.sin(t * 0.05) * 0.32, psi = sim.attitude(a.q).psi, A = psi + Math.PI + q, y = R * (0.1 + 0.05 * Math.sin(t * 0.037));
   const cx = a.pos.x + Math.sin(A + Math.PI) * -R, cz = a.pos.z + Math.cos(A + Math.PI) * -R; lookFrom(cx, a.pos.y + y, cz, a.pos.x, a.pos.y, a.pos.z);
-  camera.rotateY((portrait() ? 0 : H < 520 ? 19 : 14) * D2R); camera.rotateX((portrait() ? -13 : -2) * D2R); setFov(portrait() ? 58 : 42, 0);
+  camera.rotateY((portrait() ? 0 : H < 520 ? 21 : 14) * D2R); camera.rotateX((portrait() ? -13 : H < 520 ? -6 : -2) * D2R); setFov(portrait() ? 58 : 42, 0);
 }
 function brief(a, t) { // a slow drift down the approach, looking at the runway
   const k = (t * 0.021) % 1, e = 0.5 - 0.5 * Math.cos(k * Math.PI * 2), z = lerp(1500, 700, e), x = lerp(-420, 300, e), y = Math.min(lerp(230, 150, e), world && world.env.w.ceil ? world.env.w.ceil * 0.75 : 999); lookFrom(x, y, z, 0, 0, -760); camera.rotateX((portrait() ? -11 : 0) * D2R); setFov(portrait() ? 62 : 46, 0);

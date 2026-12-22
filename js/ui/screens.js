@@ -78,7 +78,7 @@ export function dialog(html, { wide = false, locked = false, onclose = null, tit
   const d = el(`<div class="dlg in" role="dialog" aria-modal="true"${title ? ` aria-label="${title}"` : ''}><div class="box${wide ? ' wide' : ''}">${html}</div></div>`); d.locked = locked; d.onclose = onclose; d.prev = document.activeElement; ui.appendChild(d); dialogs.push(d); d.addEventListener('pointerdown', e => { if (e.target === d && !locked) close(); });
   const f = $('.go,button', d); if (f && keyed()) f.focus({ preventScroll: true }); else if (document.activeElement) document.activeElement.blur(); return d;
 }
-export function close() { const d = dialogs.pop(); if (!d) return; d.remove(); if (d.onclose) d.onclose(); if (d.prev && d.prev.isConnected) d.prev.focus({ preventScroll: true }); }
+export function close() { const d = dialogs.pop(); if (!d) return; sfx.shut(); d.remove(); if (d.onclose) d.onclose(); if (d.prev && d.prev.isConnected) d.prev.focus({ preventScroll: true }); }
 function closeAll() { while (dialogs.length) { const d = dialogs.pop(); d.remove(); if (d.cleanup) d.cleanup(); } }
 const dtop = t => `<div class="top"><h2 class="grow">${t}</h2><button class="icon" data-x aria-label="Close">${icon('x')}</button></div>`;
 

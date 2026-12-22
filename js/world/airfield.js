@@ -47,10 +47,10 @@ export function buildAirfield({ env, T, L, R, tone, wet, quality, aniso, rendere
         float big = texture2D(nT, p / 71.0).r, mid = texture2D(nT, p / 19.0 + 0.3).g, fine = texture2D(gT, p / 2.7).r, fine2 = texture2D(gT, p / 11.0).r;
         float k = 0.80 + 0.26 * big + 0.16 * (mid - 0.5) + (h21(id) - 0.5) * 0.10 * joint; k *= mix(1.0, fine * 2.0, 0.42 * near) * mix(1.0, fine2 * 2.0, 0.30);
         float j = max(line1(q.x, 0.0045), line1(q.y, 0.0045)); k *= 1.0 - 0.5 * j * joint;
-        float crack = smoothstep(0.012, 0.0, abs(texture2D(nT, p / 13.0 + fine2 * 0.02).r - 0.5)) * smoothstep(0.62, 0.8, big) * exp(-dist / 70.0); k *= 1.0 - 0.22 * crack;
+        ${quality < 1 ? '' : `float crack = smoothstep(0.012, 0.0, abs(texture2D(nT, p / 13.0 + fine2 * 0.02).r - 0.5)) * smoothstep(0.62, 0.8, big) * exp(-dist / 70.0); k *= 1.0 - 0.22 * crack;`}
         diffuseColor.rgb *= k; ${rub ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.053, 0.055), tyre(p));' : ''}
         ${far ? 'vec4 f = texture2D(farT, vec2(p.x / 45.0 + 0.5, -p.y / RLn)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.86, 0.83) * (1.0 - tyre(p) * 0.8), f.r * smoothstep(420.0, 760.0, dist));' : ''} }`).replace('#include <common>', '#include <common>\n#define PAVE 1'); };
-    m.extensions = { derivatives: true }; m.customProgramCacheKey = () => 'pave' + (rub ? 1 : 0) + (far ? 1 : 0); m.userData.own = far; return m;
+    m.extensions = { derivatives: true }; m.customProgramCacheKey = () => 'pave' + (quality < 1 ? 0 : 1) + (rub ? 1 : 0) + (far ? 1 : 0); m.userData.own = far; return m;
   }
   // paint: worn by traffic, dirtied by rubber, bright enough to read. `fade`: the runway's own paint hands over to the far picture.
   function paintMat(color, { rub = 0, fade = false, map = null, wear = 1 } = {}) {
@@ -79,7 +79,7 @@ export function buildAirfield({ env, T, L, R, tone, wet, quality, aniso, rendere
   for (const d of links) {
     wide.push([[0, d], [TAXI, d]]); lines.push([[24, d], [TAXI, d]]);
     for (const s of [1, -1]) { if (d + s * 60 < 0 || d + s * 60 > RL) continue; // the turn on and off the runway, and onto the parallel
-      const r = 45; const on = arc(r + 0.9, d + s * r, r, Math.PI, Math.PI + s * q), off = arc(TAXI - r, d + s * r, r, -s * q, 0); lines.push(on, off); wide.push(on, off); }
+      const r = 45; const on = arc(r + 0.9, d + s * r, r, Math.PI, Math.PI + s * q), off = arc(TAXI - r, d + s * r, r, -s * q, 0); lines.push(off); if (d > 200 && d < RL - 200) lines.push(on); wide.push(on, off); }
   }
   for (const d of fast) { const r = 260, p = arc(r + 0.9, d, r, Math.PI, Math.PI - a30, 12), e = p[p.length - 1], dx = Math.sin(a30), dd = Math.cos(a30), far = [TAXI - 14, e[1] + (TAXI - 14 - e[0]) / dx * dd], r2 = 105, o = arc(far[0] + 14 - r2, far[1] + r2 * dx * 0 + r2 * 0.5 - 28, r2, -a30, 0, 8); const l = [...p, ...[[o[0][0], o[0][1]]], ...o.slice(1)]; lines.push(l); wide.push(l); }
   const [ad0, ad1] = [650, Math.min(1950, RL - 50)], tcol = new THREE.Color(snowy ? 0x55595f : 0x4c4d51), base = tone(tcol, pave), sh = tone(snowy ? 0x3f4349 : 0x3b3c3f, pave);

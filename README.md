@@ -39,7 +39,7 @@ Proportions come from Boeing's 737NG Airport Planning document and Airbus A320 A
 
 ## Controls
 
-- **Touch:** the right half of the screen is the stick. On the left half, drag up and down for thrust and sideways for rudder.
+- **Touch:** the right half of the screen is the stick, and it centres wherever the thumb lands. On the left are two separate sliders: thrust (upright, stays where it is put) and rudder (across, springs back). Each answers only to a finger that starts on it. The panel in the middle holds the aircraft systems; flick or tap between flaps, gear and autothrust. In Assisted, letting go of the stick levels the wings (this can be turned off in Settings).
 - **Keyboard:** W A S D or arrows fly, Q E rudder, Shift more thrust, Z (or Ctrl) less thrust, Space brakes, T autothrust, F / V flaps, G gear, C view, R start again, Esc or P pause. Hold the right mouse button to look around. Prefer Z over Ctrl: browsers do not let a page block Ctrl+W.
 - **Gamepad:** right stick flies, left stick is rudder, triggers change the thrust, A gear, B / X flaps, Y view, LB brakes, RB autothrust, Start pauses. RC transmitters and other non-standard pads keep the mode-2 layout with an absolute throttle.
 
