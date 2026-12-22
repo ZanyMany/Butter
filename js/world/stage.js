@@ -2,7 +2,7 @@
 import THREE from '../three.js';
 import { D2R, G, clamp, lerp, smooth } from '../core/math.js';
 import * as sim from '../core/sim.js';
-import { buildModels, showModel, plane, parts, FLEXT, LIGHTRES, MODELS } from './models.js';
+import { buildModels, showModel, setSky, plane, parts, FLEXT, LIGHTRES, MODELS } from './models.js';
 import { buildScenery } from './scenery.js';
 import { buildDeck } from './deck.js';
 
@@ -59,7 +59,7 @@ export async function loadWorld(env, progress) {
   const me = ++building, next = await buildScenery(env, { renderer, quality, progress });
   if (me !== building) { next.dispose(); return false; }
   if (world) { scene.remove(world.group); world.dispose(); }
-  world = next; scene.add(world.group); deck.light(world.L.dark); scene.fog.color.copy(world.L.fog); view.init = true;
+  world = next; scene.add(world.group); deck.light(world.L.dark); setSky(world.L); scene.fog.color.copy(world.L.fog); view.init = true;
   renderer.compile(scene, camera); return true;
 }
 export function selectPlane(id) { showModel(id); deck.select(id); buildGates(); view.init = true; }
@@ -90,8 +90,9 @@ export function pose(a, dt, t) {
   parts.ail[0].rotation.x = a.da; parts.ail[1].rotation.x = -a.da;
   const nF = FL.length - 1, fd = lerp(FL[Math.min(nF, Math.floor(a.flapPos))].deg, FL[Math.min(nF, Math.ceil(a.flapPos))].deg, a.flapPos % 1) * D2R;
   for (const f of parts.flaps) { const c = f.children[0]; if (c.userData.z0 === undefined) { c.userData.z0 = c.position.z; c.userData.d = c.geometry.parameters.depth; } f.rotation.x = fd; c.position.z = c.userData.z0 + fd * c.userData.d * 0.9; }
+  if (parts.slats) { const k = clamp(a.flapPos / 1.5, 0, 1); for (const s of parts.slats) { s.position.set(0, -0.2 * k, -0.3 * k); s.visible = true; } }
   for (const s of parts.spl) s.rotation.x = -a.spl * 0.8; for (const e of parts.elev) e.rotation.x = -a.de * 0.9; parts.rud.rotation.y = a.dr;
-  parts.gear.forEach((g, i) => { const ud = g.userData; if (ud.fixed) { g.position.y = ud.base + a.comp[i] * ud.stroke; return; }
+  parts.gear.forEach((g, i) => { const ud = g.userData; if (ud.fixed) { g.position.y = ud.base + a.comp[i] * ud.stroke; if (ud.nose) g.rotation.y = a.steer || 0; for (const w of ud.wheels) w.rotation.x -= (a.wheelV[i] || 0) / ud.r * dt; return; }
     ud.slide.position.y = a.comp[i] * ud.stroke; if (ud.nose) ud.slide.rotation.y = a.steer || 0; for (const w of ud.wheels) w.rotation.x -= (a.wheelV[i] || 0) / ud.r * dt;
     const up = 1 - a.gearPos; g.rotation.x = ud.nose ? (ud.fwd ? up : -up) * 1.5 : 0; g.rotation.z = ud.nose ? 0 : (ud.x > 0 ? 1 : -1) * -up * 1.5; g.visible = a.gearPos > 0.02; });
   for (const f of parts.fans) f.rotation.z += a.n1 * 0.02 * dt * 60; if (parts.rev) for (const s of parts.rev) s.position.z = s.userData.z0 + a.rev * 0.6;

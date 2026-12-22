@@ -32,7 +32,7 @@ const emit = (n, ...a) => { if (hooks[n]) hooks[n](...a); };
 
 // Surface under a wheel. Concrete: long undulation (~1 cm over ~250 m), short waves, and the rock of 7.5 m slabs.
 // Grass: rough and soft (bumps of a few cm, more rolling drag, less grip).
-export const PAVED = (x, z) => (Math.abs(x) < RW / 2 + 7.5 && z < 80 && z > -RL - 30) || (x > 127 && x < 153 && z < 0 && z > -RL) || (x > 150 && x < 260 && z < -650 && z > -1950);
+export const PAVED = (x, z) => (Math.abs(x) < RW / 2 + 7.5 && z < 80 && z > -RL - 30) || (x > 127 && x < 153 && z < 0 && z > -RL) || (x > 0 && x < 128 && (z > -26 && z < 0 || Math.abs(z + RL / 2) < 12 || z < -RL + 26 && z > -RL)) || (x > 150 && x < 260 && z < -650 && z > -1950);
 function groundH(x, z) {
   if (PAVED(x, z)) return 0.010 * Math.sin(z / 41 + ph[3]) + 0.004 * Math.sin(z / 13.7 + x / 9 + ph[4]) + 0.0016 * Math.sin(z * 0.8378 + ph[5]);
   return 0.014 * Math.sin(z / 4.1 + x / 3.3) + 0.01 * Math.sin(x / 2.7 - z / 5.3 + ph[6]) + 0.005 * Math.sin(x * 1.9 + z * 2.3);
