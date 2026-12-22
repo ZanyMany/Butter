@@ -1,0 +1,169 @@
+// The stage: renderer, film look, camera work and everything that turns simulation state into a picture.
+import THREE from '../three.js';
+import { D2R, G, clamp, lerp, smooth } from '../core/math.js';
+import * as sim from '../core/sim.js';
+import { buildModels, showModel, plane, parts, FLEXT, LIGHTRES, MODELS } from './models.js';
+import { buildScenery } from './scenery.js';
+import { buildDeck } from './deck.js';
+
+export const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0x0a0e16, 100, 20000);
+export const camera = new THREE.PerspectiveCamera(56, 1, 0.3, 40000); scene.add(camera);
+export let renderer, deck, world = null, canvas;
+export const view = { mode: 'attract', cockpit: false, init: true, shotT: 0, dip: 0 }; // mode: attract | brief | fly | replay | still
+let post, lookMode = 'film', scale = 1, maxPR = 2, quality = 1, W = 1, H = 1;
+const V3 = () => new THREE.Vector3(), tv = Array.from({ length: 8 }, V3), tq = new THREE.Quaternion(), tq2 = new THREE.Quaternion(), camPos = V3(), camQ = new THREE.Quaternion(), tmp = V3(), E = new THREE.Euler();
+const noise = sim.noise;
+
+export function init(cv) {
+  canvas = cv;
+  renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.info.autoReset = true;
+  buildModels(Math.min(8, renderer.capabilities.getMaxAnisotropy())); scene.add(plane);
+  deck = buildDeck(camera); post = makePost(); addGuides(); resize();
+}
+
+// ---- film look (kept from the first release): full resolution with a warm grade, or a 540-line retro image, or the raw render
+function makePost() {
+  const gl2 = renderer.capabilities.isWebGL2, ms = gl2 && THREE.WebGLMultisampleRenderTarget, hdr = gl2 && renderer.extensions.get('EXT_color_buffer_float') ? { type: THREE.HalfFloatType } : {};
+  const film = ms ? new THREE.WebGLMultisampleRenderTarget(4, 4, Object.assign({ depthBuffer: true }, hdr)) : new THREE.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: true }, hdr)); if (ms) film.samples = 4;
+  const retro = new THREE.WebGLRenderTarget(4, 4, Object.assign({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true }, hdr));
+  const mat = new THREE.ShaderMaterial({ uniforms: { tD: { value: null }, res: { value: new THREE.Vector2(4, 4) }, lv: { value: 160 }, grain: { value: 0.012 }, time: { value: 0 }, dip: { value: 1 } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tD; uniform vec2 res; uniform float lv, grain, time, dip; varying vec2 vUv;
+      float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec2 px = floor(vUv * res); vec3 c = texture2D(tD, (px + 0.5) / res).rgb;
+        c = mix(c, 0.78 + 0.22 * (1.0 - exp(-(c - 0.78) / 0.22)), step(0.78, c)); // soft highlight shoulder
+        c = mix(c, c * vec3(1.03, 1.0, 0.95), 0.5); c = c * 1.03 - 0.012; c = c + 0.03 * (1.0 - c) * (1.0 - c);
+        float d = b2(0.5 * px) * 0.25 + b2(px) - 0.5; c = floor(c * lv + 0.5 + d) / lv; c += (hash(px + fract(time) * 91.0) - 0.5) * grain;
+        vec2 q = vUv - 0.5; c *= 1.0 - 0.24 * pow(length(q * vec2(1.1, 1.0)) * 1.25, 2.4);
+        gl_FragColor = vec4(clamp(c * dip, 0.0, 1.0), 1.0); }` });
+  const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), bs = new THREE.Vector2(); sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+  return { mat, sc, cam, film, retro, rt: film, size() {
+    if (lookMode === 'retro') { const l = 540, w = Math.max(16, Math.round(l * W / H)); retro.setSize(w, l); this.rt = retro; mat.uniforms.res.value.set(w, l); mat.uniforms.lv.value = 40; mat.uniforms.grain.value = 0.016; }
+    else { renderer.getDrawingBufferSize(bs); film.setSize(bs.x, bs.y); this.rt = film; mat.uniforms.res.value.copy(bs); mat.uniforms.lv.value = 160; mat.uniforms.grain.value = 0.012; }
+    mat.uniforms.tD.value = this.rt.texture; } };
+}
+export function resize() { W = Math.max(1, innerWidth); H = Math.max(1, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, maxPR) * scale); renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); post.size(); }
+export function setLook(m) { lookMode = ['film', 'retro', 'clean'].includes(m) ? m : 'film'; if (post) post.size(); }
+// ---- quality. "auto" starts high and lets the resolution follow the measured frame time.
+let auto = true, slow = 0, fast = 0, avg = 16, settle = 0;
+export function setQuality(q) { auto = q === 'auto'; const phone = matchMedia('(pointer:coarse)').matches; maxPR = q === 'low' ? 1.1 : q === 'medium' ? 1.5 : 2; quality = q === 'low' ? 0.3 : q === 'medium' || (auto && phone) ? 0.6 : 1; scale = 1; settle = 90; if (renderer) resize(); return quality; }
+export function pace(dt) { if (!auto || document.hidden) return; if (settle-- > 0) return; avg = lerp(avg, Math.min(dt * 1000, 80), 0.06); if (avg > 21) { slow++; fast = 0; } else if (avg < 14) { fast++; slow = 0; } else slow = fast = 0; if (slow > 50 && scale > 0.55) { scale = Math.max(0.55, scale * 0.85); slow = 0; settle = 40; resize(); } else if (fast > 600 && scale < 1) { scale = Math.min(1, scale * 1.12); fast = 0; settle = 40; resize(); } }
+export const stats = () => ({ scale, quality, avg, calls: renderer.info.render.calls, tris: renderer.info.render.triangles });
+
+// ---- airfields
+let building = 0;
+export async function loadWorld(env, progress) {
+  const me = ++building, next = await buildScenery(env, { renderer, quality, progress });
+  if (me !== building) { next.dispose(); return false; }
+  if (world) { scene.remove(world.group); world.dispose(); }
+  world = next; scene.add(world.group); deck.light(world.L.dark); scene.fog.color.copy(world.L.fog); view.init = true;
+  renderer.compile(scene, camera); return true;
+}
+export function selectPlane(id) { showModel(id); deck.select(id); buildGates(); view.init = true; }
+
+// ---- guidance in the world: gates to fly through, and in assisted mode a marked touchdown box
+let guides, gateMeshes = [], aimBox, frameGeo = {};
+function addGuides() {
+  guides = new THREE.Group(); scene.add(guides);
+  aimBox = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { t: { value: 0 }, a: { value: 1 } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 u; uniform float t, a; void main(){ vec2 e = min(u, 1.0 - u) * vec2(36.0, 120.0); float b = step(min(e.x, e.y), 0.9); float s = smoothstep(0.75, 1.0, fract(u.y * 5.0 - t * 0.7)) * 0.28; gl_FragColor = vec4(1.0, 0.72, 0.36, a * max(b * 0.85, 0.1 + s)); }' }));
+  aimBox.rotation.x = -Math.PI / 2; aimBox.scale.set(36, 120, 1); aimBox.position.set(0, 0.06, -sim.AIM - 20); aimBox.renderOrder = -70; aimBox.visible = false; scene.add(aimBox);
+}
+const frame = (w, h, t) => frameGeo[w] || (frameGeo[w] = (() => { const rr = (s, x, y, r) => { s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); }; const s = new THREE.Shape(); rr(s, w, h, h * 0.35); const o = new THREE.Path(); rr(o, w - t, h - t, h * 0.35 - t * 0.6); s.holes.push(o); return new THREE.ShapeGeometry(s, 8); })());
+export function buildGates() {
+  for (const m of gateMeshes) { guides.remove(m); m.material.dispose(); } gateMeshes = [];
+  for (const g of sim.gates) { const m = new THREE.Mesh(frame(g.w, g.h, g.w * 0.03), new THREE.MeshBasicMaterial({ color: 0xffb574, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.position.set(g.p.x, g.p.y + 4, g.p.z); m.rotation.y = g.p.psi; m.userData = { g, k: 0 }; guides.add(m); gateMeshes.push(m); }
+}
+export const guide = { gates: true, box: false };
+function updateGuides(a, dt, t) {
+  const fly = view.mode === 'fly'; guides.visible = fly && guide.gates; aimBox.visible = fly && guide.box && !a.td; aimBox.material.uniforms.t.value = t;
+  let n = 0; for (const m of gateMeshes) { const { g } = m.userData; if (!g.passed) { m.userData.k = 0; m.visible = n < 5; m.material.color.setHex(0xffb574); m.material.opacity = [0.95, 0.6, 0.4, 0.25, 0.14][n] || 0; m.scale.setScalar(1); n++; } else { const k = m.userData.k += dt; m.visible = k < 0.6; m.material.color.setHex(g.hit ? 0x7dffb0 : 0x9aa3ad); m.material.opacity = (g.hit ? 0.9 : 0.35) * (1 - k / 0.6); m.scale.setScalar(1 + (g.hit ? k * 0.5 : 0)); } }
+}
+
+// ---- simulation state -> aircraft
+export function pose(a, dt, t) {
+  const att = sim.attitude(a.q), P = sim.P, FL = sim.FL;
+  plane.position.copy(a.pos); plane.quaternion.copy(a.q);
+  parts.ail[0].rotation.x = a.da; parts.ail[1].rotation.x = -a.da;
+  const nF = FL.length - 1, fd = lerp(FL[Math.min(nF, Math.floor(a.flapPos))].deg, FL[Math.min(nF, Math.ceil(a.flapPos))].deg, a.flapPos % 1) * D2R;
+  for (const f of parts.flaps) { const c = f.children[0]; if (c.userData.z0 === undefined) { c.userData.z0 = c.position.z; c.userData.d = c.geometry.parameters.depth; } f.rotation.x = fd; c.position.z = c.userData.z0 + fd * c.userData.d * 0.9; }
+  for (const s of parts.spl) s.rotation.x = -a.spl * 0.8; for (const e of parts.elev) e.rotation.x = -a.de * 0.9; parts.rud.rotation.y = a.dr;
+  parts.gear.forEach((g, i) => { const ud = g.userData; if (ud.fixed) { g.position.y = ud.base + a.comp[i] * ud.stroke; return; }
+    ud.slide.position.y = a.comp[i] * ud.stroke; if (ud.nose) ud.slide.rotation.y = a.steer || 0; for (const w of ud.wheels) w.rotation.x -= (a.wheelV[i] || 0) / ud.r * dt;
+    const up = 1 - a.gearPos; g.rotation.x = ud.nose ? (ud.fwd ? up : -up) * 1.5 : 0; g.rotation.z = ud.nose ? 0 : (ud.x > 0 ? 1 : -1) * -up * 1.5; g.visible = a.gearPos > 0.02; });
+  for (const f of parts.fans) f.rotation.z += a.n1 * 0.02 * dt * 60; if (parts.rev) for (const s of parts.rev) s.position.z = s.userData.z0 + a.rev * 0.6;
+  if (parts.prop) { const r = a.n1 / 100; parts.prop.blades.rotation.z += r * 45 * dt; parts.prop.blades.visible = r < 0.3; parts.prop.disc.material.opacity = clamp((r - 0.2) * 0.5, 0, 0.22); }
+  const st = (t % 1.3) < 0.06; parts.strobe.forEach(s => s.material.opacity = st ? 1 : 0); parts.beacon.material.opacity = (t % 1) < 0.12 ? 1 : 0.15; parts.landing.material.opacity = 1;
+  FLEXT.amt.value = P.kind === 'jet' ? a.flex || 0 : 0; return att;
+}
+// wing flex (spring-mass, ~1.4 Hz) and the pilot's head (spring-damper, ~2 Hz) from the load factor felt by the airframe
+export function feel(a, dt) {
+  if (dt <= 0) return; const acc = tmp.copy(a.vel).sub(a.lastVelV || a.vel).divideScalar(dt); a.lastVelV = (a.lastVelV || V3()).copy(a.vel);
+  acc.y += G; const up = tv[3].set(0, 1, 0).applyQuaternion(a.q), rt = tv[4].set(1, 0, 0).applyQuaternion(a.q);
+  a.nzM = lerp(a.nzM, clamp(acc.dot(up) / G, -1, 4), 1 - Math.exp(-dt * 25)); const ny = clamp(acc.dot(rt) / G, -1, 1), P = sim.P;
+  const lift = 0.5 * sim.RHO * a.Vias * a.Vias * P.S * (sim.FL[a.flap].cl0 + P.CLA * a.alpha) / (P.M * G), tgt = FLEXT.tip * (clamp(lift, -0.3, 2.5) - 0.32 * (a.nzM - clamp(lift, 0, 2.5)));
+  const wn = 2 * Math.PI * 1.4, hw = 2 * Math.PI * 2.1, hd = a.head, rum = a.onGround ? (Math.hypot(a.vel.x, a.vel.z) / 70) * (a.surf[1] ? 0.35 : 1.4) * noise(a.t * 37, 7) : 0;
+  for (let n = Math.ceil(dt / 0.012), h = dt / n; n > 0; n--) { // small steps keep the springs stable at low frame rates
+    a.flexV += ((tgt - a.flex) * wn * wn - 0.18 * wn * a.flexV) * h; a.flex += a.flexV * h;
+    hd[1] += (-hd[0] * hw * hw - 0.9 * hw * hd[1] - (a.nzM - 1) * G * 0.5 + rum * 6 + a.jolt * noise(a.t * 61, 8) * 30) * h; hd[0] += hd[1] * h; hd[3] += (-hd[2] * hw * hw - hw * hd[3] - ny * G * 0.4) * h; hd[2] += hd[3] * h; }
+  a.flex = clamp(a.flex, -1.5, 2.5); hd[0] = clamp(hd[0], -0.12, 0.12); hd[2] = clamp(hd[2], -0.08, 0.08);
+}
+
+// ---- cameras
+let gaze = 0, gazeV = 0, fovNow = 56; export const freeLook = { x: 0, y: 0 };
+const setFov = (f, dt) => { fovNow = dt > 0 ? lerp(fovNow, f, 1 - Math.exp(-dt * 6)) : f; if (Math.abs(camera.fov - fovNow) > 0.02) { camera.fov = fovNow; camera.updateProjectionMatrix(); } };
+const floorY = (x, z) => { let y = 1.6; if (world && world.env.terrain) y = Math.max(y, world.env.terrain(x, z) + 3); return y; };
+export const portrait = () => H > W;
+function chase(a, att, dt) {
+  const P = sim.P, rig = tq.setFromEuler(E.set(att.th * 0.75 + freeLook.y, att.psi + freeLook.x, -att.phi * 0.45, 'YXZ')), k = portrait() ? 1.22 : 1;
+  tmp.set(0, P.chase[1] * (portrait() ? 1.1 : 1), P.chase[0] * k).applyQuaternion(rig).add(a.pos);
+  if (view.init) { camPos.copy(tmp); camQ.copy(rig); view.init = false; } else { camPos.lerp(tmp, 1 - Math.exp(-dt * 7)); camQ.slerp(rig, 1 - Math.exp(-dt * 5)); }
+  camPos.y = Math.max(camPos.y, 2.5); camera.position.copy(camPos); camera.quaternion.copy(camQ).multiply(tq2.setFromEuler(E.set((portrait() ? -3 : -7) * D2R, 0, 0, 'XYZ'))); setFov(portrait() ? 70 : 56, view.fresh ? 0 : dt);
+}
+function cockpit(a, att, dt) {
+  const P = sim.P; // the pilot glances toward the runway in the turn, and eases back once it is ahead
+  const to = Math.atan2(-(0 - a.pos.x), -(-sim.AIM - a.pos.z)), off = ((to - att.psi + 3 * Math.PI) % (2 * Math.PI)) - Math.PI, want = a.onGround || sim.mode === 'free' && a.pos.z < 0 ? 0 : clamp(Math.abs(off) > 0.16 && Math.abs(off) < 2.3 ? off * 0.45 : 0, -0.5, 0.5);
+  gazeV += ((want - gaze) * 5 - gazeV * 4.2) * Math.min(dt, 0.05); gaze += gazeV * Math.min(dt, 0.05); if (view.init) { gaze = want; gazeV = 0; view.init = false; }
+  tmp.set(P.eye.x + a.head[2] + Math.sin(-gaze) * 0.06, P.eye.y + a.head[0], P.eye.z).applyQuaternion(a.q).add(a.pos); camera.position.copy(tmp);
+  camera.quaternion.copy(a.q).multiply(tq.setFromEuler(E.set((portrait() ? -9 : -6.5) * D2R - a.head[0] * 0.25 + freeLook.y, gaze + freeLook.x, -a.head[2] * 0.3 + gaze * 0.04, 'YXZ'))); setFov(portrait() ? 84 : 62, view.fresh ? 0 : dt);
+}
+const lookFrom = (px, py, pz, tx, ty, tz) => { camera.position.set(px, Math.max(py, floorY(px, pz)), pz); camera.up.set(0, 1, 0); camera.lookAt(tx, ty, tz); };
+function attract(a, t) { // slow orbit around the aircraft on final, framed so the menu text has room
+  const P = sim.P, R = P.chase[0] * (P.kind === 'prop' ? 0.86 : 0.92) * (portrait() ? 1.5 : 1), q = -0.62 + Math.sin(t * 0.05) * 0.32, psi = sim.attitude(a.q).psi, A = psi + Math.PI + q, y = R * (0.1 + 0.05 * Math.sin(t * 0.037));
+  const cx = a.pos.x + Math.sin(A + Math.PI) * -R, cz = a.pos.z + Math.cos(A + Math.PI) * -R; lookFrom(cx, a.pos.y + y, cz, a.pos.x, a.pos.y, a.pos.z);
+  camera.rotateY((portrait() ? 0 : 14) * D2R); camera.rotateX((portrait() ? -13 : -2) * D2R); setFov(portrait() ? 58 : 42, 0);
+}
+function brief(a, t) { // a slow drift down the approach, looking at the runway
+  const k = (t * 0.021) % 1, e = 0.5 - 0.5 * Math.cos(k * Math.PI * 2), z = lerp(1500, 700, e), x = lerp(-420, 300, e), y = Math.min(lerp(230, 150, e), world && world.env.w.ceil ? world.env.w.ceil * 0.75 : 999); lookFrom(x, y, z, 0, 0, -760); camera.rotateX((portrait() ? -11 : 0) * D2R); setFov(portrait() ? 62 : 46, 0);
+}
+// replay: four fixed shots cut to the moment of touchdown. `s` is seconds from touchdown, `td` the touchdown point.
+export function replayShot(a, s, td) {
+  const P = sim.P, jet = P.kind === 'jet', k = jet ? 1 : 0.42, p = a.pos, tx = td ? td.x : 0, tz = td ? -td.d : -sim.AIM;
+  if (s < -5) { const q = p.z + (jet ? 30 : 12); lookFrom(tx - 26 * k, 5, tz + 190 * k, p.x, p.y, p.z); setFov(clamp(2400 * k / Math.max(60, camera.position.distanceTo(p)) + 8, 9, 50), 0); return 'threshold' + (q > 0 ? '' : ''); }
+  if (s < -1.7) { lookFrom(p.x + 31 * k, p.y + 2.5 * k, p.z + 24 * k, p.x, p.y - 0.4, p.z - 4 * k); setFov(40, 0); return 'wing'; }
+  if (s < 2.4) { lookFrom(tx + 15 * k + (jet ? 4 : 2), 1.0, p.z - (jet ? 6 : 3) + s * 1.2, p.x + 1.2 * k, p.y - (jet ? 2.4 : 0.7), p.z + 1); setFov(38, 0); return 'wheels'; }
+  lookFrom(p.x - 24 * k, 5.5 * k + 1, p.z + 46 * k, p.x, p.y, p.z - 8 * k); setFov(42, 0); return 'roll';
+}
+export let shake = true; export const setShake = v => { shake = v; };
+
+export function render(a, dt, t, o = {}) {
+  const att = pose(a, dt, t); updateGuides(a, dt, t); const cp = view.mode === 'fly' && view.cockpit;
+  if (view.mode === 'fly') (cp ? cockpit : chase)(a, att, dt); else if (view.mode === 'attract') attract(a, t); else if (view.mode === 'brief') brief(a, t); else if (view.mode === 'replay') replayShot(a, o.s, o.td);
+  view.fresh = false; plane.visible = !cp && view.mode !== 'brief'; deck.update(dt, a, cp, quality > 0.7 ? 24 : 15);
+  const vib = view.mode === 'fly' && shake ? (cp ? 0.35 : 1) * a.shake + a.jolt * 0.8 : 0;
+  if (vib > 0.005) { camera.rotateX(noise(a.t * 23, 9) * vib * 0.006); camera.rotateY(noise(a.t * 19, 10) * vib * 0.004); camera.position.y += noise(a.t * 29, 11) * vib * (cp ? 0.02 : 0.12); }
+  if (world) world.update(camera.position, a.pos, a.q, t, dt, scene.fog, sim.windNow);
+  view.dip = Math.max(0, view.dip - dt * 4.5); draw();
+}
+export function draw() {
+  plane.updateMatrixWorld(); camera.updateMatrixWorld(); FLEXT.inv.value.copy(plane.matrixWorld).invert(); FLEXT.up.value.set(0, 1, 0).applyQuaternion(plane.quaternion).transformDirection(camera.matrixWorldInverse);
+  LIGHTRES.value = lookMode === 'retro' ? post.rt.height : renderer.getDrawingBufferSize(tv[5]).y;
+  if (lookMode === 'clean') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+  post.mat.uniforms.time.value = performance.now() / 1000 % 100; post.mat.uniforms.dip.value = 1 - view.dip * 0.9; renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(post.sc, post.cam);
+}
+export function setView(cp) { if (view.cockpit === cp) return; view.cockpit = cp; view.init = view.fresh = true; view.dip = 1; }
+export const project = v => v.project(camera);
+export { plane, MODELS };

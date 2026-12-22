@@ -97,7 +97,7 @@ export function buildPath(o = {}) {
   const small = P.kind === 'prop', step = small ? 160 : 400;
   for (let i = path.length - 1; i > 0; i--) {
     const p = path[i];
-    if (p.s < finalS - step * 0.75 || p.s > startP.s - step * 0.5 || Math.round(p.s) % (approach.circuit ? step * 2 : step) !== 0) continue;
+    if (p.s < (approach.finalGates ? step * 1.4 : finalS - step * 0.75) || p.s > startP.s - step * 0.5 || Math.round(p.s) % (approach.circuit ? step * 2 : step) !== 0) continue;
     gates.push({ p, w: small ? 16 : 28, h: small ? 9 : 15, passed: false, hit: false });
   }
 }
@@ -119,6 +119,7 @@ const V3 = () => new THREE.Vector3();
 const tq = new THREE.Quaternion(), tq2 = new THREE.Quaternion();
 const tv = [V3(), V3(), V3(), V3(), V3(), V3(), V3(), V3()];
 const W = V3();
+export const windNow = W; // wind at the aircraft right now, in world axes
 
 export function noise(t, i) { return (Math.sin(t * 0.37 + ph[i]) + 0.6 * Math.sin(t * 0.91 + ph[i + 1]) + 0.35 * Math.sin(t * 2.3 + ph[i + 2])) / 1.95; }
 let TR = mulberry(seed ^ 0x5bd1e995); export const TS = [0, 0, 0, 0, 0];
@@ -490,6 +491,11 @@ export function glideDots() {
   return (3 - ang) / 0.35; // positive = below
 }
 
+// ILS deviation in dots: loc + = course is to the right, gs + = glideslope is above
+export function ils() {
+  const a = A, on = a.pos.z > -AIM && a.pos.z < Math.max(finalS, 6000) + 800 && !a.onGround && a.vel.z < 0;
+  return { ils: on, loc: clamp(-Math.atan2(a.pos.x, a.pos.z + RL + 300) / D2R / 1.25, -2.2, 2.2), gs: clamp(glideDots(), -2.2, 2.2) };
+}
 function touchdown(vpY, att) {
   const a = A;
   const vs = vpY * FPM, d = -a.pos.z, x = a.pos.x;
