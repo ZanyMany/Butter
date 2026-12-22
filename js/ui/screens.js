@@ -7,7 +7,7 @@ import { clamp } from '../core/math.js';
 import { AIRPORTS, AIRPORT_IDS } from '../core/airports.js';
 import { PLANES, PLANE_IDS } from '../core/aircraft.js';
 import { WEATHER, WEATHER_IDS, TIMES, TIME_IDS } from '../core/weather.js';
-import { makeEnv, STARS, briefing, windText, dateKey } from '../core/challenge.js';
+import { makeEnv, quickFor, STARS, briefing, windText, dateKey } from '../core/challenge.js';
 import { summary, dayBest, streaks, sanitize, merge } from '../core/store.js';
 import { settings, set, rec, persist, reload, today, longDate, shortDate, LEVEL } from '../state.js';
 import { sfx } from '../audio.js';
@@ -37,18 +37,19 @@ const stars = n => `<span class="diff" role="img" aria-label="Difficulty ${n} of
 
 // ---- home
 function countdown() { const n = new Date(), m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1), s = Math.max(0, m - n) / 6e4; return s >= 60 ? Math.floor(s / 60) + ' h ' + Math.floor(s % 60) + ' min' : Math.ceil(s) + ' min'; }
+let quick = null; const readyQuick = () => covered('Heading to ' + quick.ap.name, p => game.prepare(quick, { quick: true, approach: { turnDeg: 0 } }, p));
 export async function home() {
-  reload(); today.refresh(); const c = today.c; if (G.env !== c || !G.daily) await covered('Heading to ' + c.ap.name, p => game.prepare(c, { daily: true }, p)); else sim.reset();
-  game.menu('attract'); const st = streaks(rec.data, today.key), b = dayBest(rec.data.days[today.key]), fresh = !settings.taught && !Object.keys(rec.data.days).length;
-  const s = show('home', `<section class="scr home in"><div class="shade"></div><header class="top"><span class="word">Butter</span><span class="grow"></span>${st.current ? `<button class="chip glass" data-go="stats"><b>${st.current}</b> day streak</button>` : ''}<button class="icon" data-go="stats" aria-label="Statistics">${icon('stats')}</button><button class="icon" data-go="settings" aria-label="Settings">${icon('gear')}</button></header>
-  <div class="day"><div class="rwy" aria-hidden="true">${c.ap.num}</div><div><p class="no">Daily No. ${c.no}, ${longDate(c.key)}</p><h1>${c.ap.name}</h1><p class="line">${c.ap.line}</p></div></div>
-  <dl class="facts"><div><dt>Aircraft</dt><dd>${PLANES[c.plane].name}</dd></div><div><dt>Weather</dt><dd>${c.w.n}</dd></div><div><dt>Wind</dt><dd>${c.windStr}</dd></div>${b ? `<div><dt>Your best today</dt><dd style="color:${TIER_C[tier(b.s)]}">${b.s}, ${tierName(b.s)}</dd></div>` : ''}</dl>
-  <div class="acts"><button class="btn go" data-go="brief">${b ? 'Fly it again' : 'Fly today’s approach'}</button>${fresh ? '<button class="btn flat" data-go="learn">Learn to land</button>' : ''}</div>
-  <p class="note">${b ? `Next airport in <span id="cd">${countdown()}</span>` : 'Everyone flies this same approach today.'}</p></section>`);
-  s.onclick = nav;
+  if (!quick) quick = quickFor(Math.random); if (G.env !== quick || !G.quick) await readyQuick(); else sim.reset(); const c = quick; game.menu('attract');
+  const s = show('home', `<section class="scr home in"><div class="shade"></div><header class="top"><span class="word">Butter</span><span class="grow"></span><button class="icon" data-mute></button><button class="icon" data-go="stats" aria-label="Statistics">${icon('stats')}</button><button class="icon" data-go="settings" aria-label="Settings">${icon('gear')}</button></header>
+  <div class="day"><div class="rwy" aria-hidden="true">${c.ap.num}</div><div><h1>${c.ap.name}</h1><p class="line">${c.ap.line}</p></div></div>
+  <dl class="facts"><div><dt>Aircraft</dt><dd>${PLANES[c.plane].name}</dd></div><div><dt>Weather</dt><dd>${c.w.n}</dd></div><div><dt>Wind</dt><dd>${c.windStr}</dd></div></dl>
+  <div class="acts"><button class="btn go" data-go="quick">Fly this approach</button><button class="btn" data-go="another">Another</button><button class="btn flat" data-go="free">Custom</button><button class="btn flat" data-go="brief">Daily</button></div></section>`);
+  const m = $('[data-mute]', s), paint = () => { m.innerHTML = icon(settings.sound ? 'sound' : 'mute'); m.setAttribute('aria-label', settings.sound ? 'Turn the sound off' : 'Turn the sound on'); }; paint();
+  s.onclick = e => { if (e.target.closest('[data-mute]')) { set({ sound: !settings.sound }); sfx.start(); sfx.tap(); paint(); toast(settings.sound ? 'Sound on' : 'Sound off'); } else nav(e); };
 }
+async function another(go) { sfx.start(); quick = quickFor(Math.random, quick); if (!go) return home(); await readyQuick(); fly(); }
 import { tierOf } from '../core/scoring.js'; const tier = s => tierOf(s).id, tierName = s => tierOf(s).n;
-const GO = { stats: () => statsScreen(), settings: () => settingsDlg(), brief: () => brief(), free: () => free(), learn: () => learn(), home: () => home() };
+const GO = { stats: () => statsScreen(), settings: () => settingsDlg(), brief: () => brief(), free: () => free(), learn: () => learn(), home: () => home(), quick: () => fly(), another: () => another() };
 function nav(e) { const b = e.target.closest('[data-go]'); if (b) { sfx.start(); sfx.open(); GO[b.dataset.go](); } }
 
 // ---- briefing
@@ -61,16 +62,15 @@ export async function brief() {
   <div class="bbar"><div class="lvl">${seg('Flying mode', Object.entries(LEVEL).map(([k, v]) => [k, v.n]), settings.level)}<p id="lv">${LEVEL[settings.level].line} Same wind and weather in every mode.</p></div><button class="btn go" id="fly">Start the approach</button></div></section>`, { back: home });
   s.onclick = e => { nav(e); const b = e.target.closest('[data-seg] [data-v]'); if (b) { set({ level: b.dataset.v }); press(b.parentNode, b.dataset.v); $('#lv').textContent = LEVEL[b.dataset.v].line + ' Same wind and weather in every mode.'; sfx.start(); sfx.tap(); } if (e.target.closest('#fly')) fly(); };
 }
-export function unlockSpeech() { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) {} }
-export function fly(level) { sfx.start(); unlockSpeech(); wake(true); game.begin(level); flight(); }
+export function fly(level) { sfx.start(); wake(true); game.begin(level); flight(); }
 let lock = null; async function wake(v) { try { if (v && navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } else if (!v && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; } }
 export function retry() { if (!G.env) return; if (G.tutorial) { tutorial.again(); flight(); return; } if (G.daily && dateKey() !== today.key) { home(); toast('A new day has started. Here is the new approach.'); return; } game.begin(G.level); flight(); }
 
 // ---- flight school
 export async function learn() {
-  sfx.start(); unlockSpeech(); await covered('Heading to flight school', p => game.prepare(lessonEnv(), lessonOpts, p)); game.begin('assisted'); flight(); tutorial.begin(); hud.started();
-  tutorial.done = (ok, r) => { set({ taught: true }); tutorial.stop(); const d = dialog(`<h2>${ok ? r.tier.n + ', ' + r.total + ' out of 100' : 'So close'}</h2><p style="margin-top:8px">${ok ? 'You landed it. ' + (r.advice === 'Nothing to fix. Do that again.' ? 'Genuinely nothing to fix.' : r.advice) : esc(r.crashed) + '. ' + r.advice}</p><div class="stackb"><button class="btn go" data-k="${ok ? 'day' : 'again'}">${ok ? 'Fly today’s approach' : 'Try the landing again'}</button><button class="btn" data-k="${ok ? 'again' : 'day'}">${ok ? 'Practise the landing again' : 'Go to today’s approach'}</button></div>`, { locked: true });
-    if (ok) sfx.sting(r.tier.id); d.onclick = e => { const k = e.target.closest('[data-k]'); if (!k) return; closeAll(); if (k.dataset.k === 'day') brief(); else { tutorial.again(); flight(); } }; };
+  sfx.start(); await covered('Heading to flight school', p => game.prepare(lessonEnv(), lessonOpts, p)); game.begin('assisted'); flight(); tutorial.begin(); hud.started();
+  tutorial.done = (ok, r) => { set({ taught: true }); tutorial.stop(); const d = dialog(`<h2>${ok ? r.tier.n + ', ' + r.total + ' out of 100' : 'So close'}</h2><p style="margin-top:8px">${ok ? 'You landed it. ' + (r.advice === 'Nothing to fix. Do that again.' ? 'Genuinely nothing to fix.' : r.advice) : esc(r.crashed) + '. ' + r.advice}</p><div class="stackb"><button class="btn go" data-k="${ok ? 'day' : 'again'}">${ok ? 'Start flying' : 'Try the landing again'}</button><button class="btn" data-k="${ok ? 'again' : 'day'}">${ok ? 'Practise the landing again' : 'Go to today’s approach'}</button></div>`, { locked: true });
+    if (ok) sfx.sting(r.tier.id); d.onclick = e => { const k = e.target.closest('[data-k]'); if (!k) return; closeAll(); if (k.dataset.k === 'day') home(); else { tutorial.again(); flight(); } }; };
 }
 
 // ---- dialogs
@@ -85,7 +85,7 @@ const dtop = t => `<div class="top"><h2 class="grow">${t}</h2><button class="ico
 // ---- pause
 export function pause() {
   if (current !== 'fly' || dialogs.length || !game.pause(true)) return; const d = dialog(`<h2>Paused</h2><p style="color:var(--soft);margin-top:2px">${esc(G.tutorial ? 'Flight school' : G.env.ap.name + ', ' + PLANES[sim.P.id].name)}</p><div class="stackb"><button class="btn go" data-k="on">Keep flying</button><button class="btn" data-k="re">Start this approach again</button><button class="btn" data-k="set">Settings and controls</button><button class="btn flat" data-k="quit">${G.tutorial ? 'Leave flight school' : G.daily ? 'Leave the approach' : 'Leave this flight'}</button></div>`, { onclose: () => game.pause(false), title: 'Paused' });
-  d.onclick = e => { const k = e.target.closest('[data-k]'); if (!k) return; sfx.tap(); if (k.dataset.k === 'on') close(); else if (k.dataset.k === 're') { closeAll(); retry(); } else if (k.dataset.k === 'set') settingsDlg(); else { closeAll(); const f = !G.daily && !G.tutorial; tutorial.stop(); set({ taught: true }); wake(false); f ? free() : home(); } };
+  d.onclick = e => { const k = e.target.closest('[data-k]'); if (!k) return; sfx.tap(); if (k.dataset.k === 'on') close(); else if (k.dataset.k === 're') { closeAll(); retry(); } else if (k.dataset.k === 'set') settingsDlg(); else { closeAll(); const f = !G.daily && !G.quick && !G.tutorial; tutorial.stop(); set({ taught: true }); wake(false); f ? free() : home(); } };
 }
 
 // ---- settings
@@ -97,7 +97,7 @@ export function settingsDlg() {
   <div class="group"><h3>Sound</h3>${sw('sound', 'Sound')}${sl('master', 'Overall')}${sl('engine', 'Engines')}${sl('effects', 'Effects')}${sl('voice', 'Callouts')}${sl('ui', 'Interface')}</div>
   <div class="group"><h3>Picture</h3><div class="f"><span>Look</span>${seg('look', [['film', 'Film'], ['clean', 'Clean'], ['retro', 'Retro']], settings.look)}</div><div class="f"><span>Detail</span>${seg('quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], settings.quality)}<small>Auto lowers the resolution when frames get slow. Scenery detail changes on the next flight.</small></div><div class="f"><span>Start each flight in</span>${seg('view', [['chase', 'Chase view'], ['cockpit', 'Cockpit']], settings.view)}</div>${sw('shake', 'Camera shake')}${sw('haptics', 'Vibration', 'On touchdown, where the device supports it.')}</div>
   <div class="group"><h3>Controls</h3><details${dev === 'keyboard' ? ' open' : ''}><summary>Keyboard</summary><dl class="keys">${key('↑ ↓ or W S', 'Nose down, nose up')}${key('← → or A D', 'Bank')}${key('Q E', 'Rudder')}${key('Shift', 'More thrust')}${key('Z or Ctrl', 'Less thrust, then reverse on the runway')}${key('Space', 'Brakes')}${key('T', 'Autothrust')}${key('F V', 'Flaps down, flaps up')}${key('G', 'Landing gear')}${key('C', 'Change view')}${key('R', 'Start again')}${key('Esc or P', 'Pause')}</dl><p class="note" style="margin-top:10px">Hold the right mouse button to look around.</p></details>
-  <details${dev === 'touch' ? ' open' : ''}><summary>Touch</summary><p>Put your right thumb anywhere on the right half and the stick comes to it. Down raises the nose. On the left, the tall lever is thrust and the wide bar is rudder, which centres itself. The aircraft holds its angle when you let go. The panel in the middle works the flaps; flick it sideways for gear and autothrust. On the runway, pull the thrust lever below idle for reverse.</p></details><details${dev === 'gamepad' ? ' open' : ''}><summary>Gamepad</summary><p>Right stick flies, left stick is rudder, triggers change the thrust. A gear, B flaps down, X flaps up, Y view, LB brakes, RB autothrust, Start pauses.</p></details></div>${G.phase === 'fly' ? '' : '<div class="group"><h3>Practice</h3><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-pr="learn">Flight school</button><button class="btn" data-pr="free">Free flight</button></div></div>'}`, { title: 'Settings' });
+  <details${dev === 'touch' ? ' open' : ''}><summary>Touch</summary><p>Put your right thumb anywhere on the right half and the stick comes to it. Down raises the nose. On the left, the tall lever is thrust and the wide bar is rudder, which centres itself. The aircraft holds its angle when you let go. The panel in the middle works the flaps; flick it sideways for gear and autothrust. On the runway, pull the thrust lever below idle for reverse.</p></details><details${dev === 'gamepad' ? ' open' : ''}><summary>Gamepad</summary><p>Right stick flies, left stick is rudder, triggers change the thrust. A gear, B flaps down, X flaps up, Y view, LB brakes, RB autothrust, Start pauses.</p></details></div>${G.phase === 'fly' ? '' : '<div class="group"><h3>Practice</h3><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-pr="learn">Flight school</button></div></div>'}`, { title: 'Settings' });
   const paint = r => r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%'); $$('input[type=range]', d).forEach(paint);
   d.oninput = e => { const r = e.target; if (r.type !== 'range') return; paint(r); r.nextElementSibling.textContent = r.value + '%'; if (r.dataset.vol) { sfx.start(); set({ vol: { [r.dataset.vol]: r.value / 100 } }); } else set({ sens: r.value / 100 }); }; d.onchange = e => { if (e.target.dataset.vol) sfx.tap(); };
   d.onclick = e => { const pr = e.target.closest('[data-pr]'); if (pr) { closeAll(); GO[pr.dataset.pr](); return; } if (e.target.closest('[data-x]')) return close(); const w = e.target.closest('[data-sw]'), b = e.target.closest('[data-seg] [data-v]'); if (w) { const k = w.dataset.sw; set({ [k]: !settings[k] }); w.setAttribute('aria-checked', settings[k]); sfx.start(); sfx.tap(); }
@@ -108,10 +108,10 @@ export function settingsDlg() {
 // ---- results
 export function result(r) {
   wake(false); const crashed = !!r.crashed, c = TIER_C[r.tier.id], i = r.info || {}, tag = crashed ? '' : i.pb ? `Personal best, up from ${i.prevPB}` : i.firstToday && r.streak && r.streak.current > 1 ? `${r.streak.current} days in a row` : i.dayBest && i.prevDay !== null && i.prevDay !== undefined ? `Best today, up from ${i.prevDay}` : r.daily && r.pbNow && !i.dayBest ? `Your best is ${r.pbNow.s}` : r.daily && i.firstToday ? 'First landing today' : '';
-  const s = show('result', `<section class="scr res t-${r.tier.id}" style="--c:${c}"><div class="shade"></div><header class="top"><span class="word">Butter</span><span class="grow"></span><span style="font-weight:600;text-align:right">${r.daily ? 'Daily No. ' + r.env.no : 'Free flight'}${r.level === 'assisted' ? ', assisted' : r.level === 'expert' ? ', expert' : ''}</span></header><div class="pane">
+  const s = show('result', `<section class="scr res t-${r.tier.id}" style="--c:${c}"><div class="shade"></div><header class="top"><span class="word">Butter</span><span class="grow"></span><span style="font-weight:600;text-align:right">${r.daily ? 'Daily No. ' + r.env.no : r.env.ap.name}${r.level === 'assisted' ? ', assisted' : r.level === 'expert' ? ', expert' : ''}</span></header><div class="pane">
   <h1 class="tier step">${r.tier.n}</h1><p class="tline step">${crashed ? esc(r.crashed) : r.tier.line}</p>${crashed ? '' : `<div class="score step"><b id="tot">0</b><span>/100</span>${tag ? `<em class="step" id="tag">${tag}</em>` : ''}</div>`}<canvas id="rstrip" class="step" role="img" aria-label="${crashed ? 'Runway' : 'Touchdown ' + rows(r)[2].d + ', ' + rows(r)[1].d}"></canvas>
   ${crashed ? '' : `<div class="cats">${rows(r).map(o => `<div class="cat step"><span class="n">${o.n}</span><div class="meter"><i></i></div><span class="v">${Math.round(o.v)}</span><span class="d">${o.d}</span></div>`).join('')}</div>`}${r.sc.penalties.length ? `<div class="pens step">${r.sc.penalties.map(p => `<span>${p.n}, −${Math.abs(p.v)} smoothness</span>`).join('')}</div>` : ''}
-  <p class="adv step">${r.advice}</p>${r.saved === false ? '<p class="note step">This browser is not storing data, so the result will be gone when you close the tab.</p>' : ''}<div class="acts step"><button class="btn go" data-k="${crashed ? 're' : 'share'}">${crashed ? 'Try again' : icon('share') + 'Share'}</button><button class="btn" data-k="${crashed ? 'share' : 're'}">${crashed ? 'Share the evidence' : 'Fly it again'}</button><button class="btn flat" data-k="home">${r.daily ? 'Home' : 'Change flight'}</button></div></div></section>`, { back: () => r.daily ? home() : free() });
+  <p class="adv step">${r.advice}</p>${r.saved === false ? '<p class="note step">This browser is not storing data, so the result will be gone when you close the tab.</p>' : ''}${r.quick ? `<div class="acts step"><button class="btn go" data-k="${crashed ? 're' : 'next'}">${crashed ? 'Try again' : 'Next approach'}</button><button class="btn" data-k="${crashed ? 'next' : 're'}">${crashed ? 'Next approach' : 'Fly it again'}</button><button class="btn flat" data-k="share">Share</button><button class="btn flat" data-k="home">Home</button></div>` : `<div class="acts step"><button class="btn go" data-k="${crashed ? 're' : 'share'}">${crashed ? 'Try again' : icon('share') + 'Share'}</button><button class="btn" data-k="${crashed ? 'share' : 're'}">${crashed ? 'Share the evidence' : 'Fly it again'}</button><button class="btn flat" data-k="home">${r.daily ? 'Home' : 'Change flight'}</button></div>`}</div></section>`, { back: () => r.daily || r.quick ? home() : free() });
   r.date = today.key || dateKey(); const cv = $('#rstrip'), draw = k => { const w = cv.clientWidth, h = cv.clientHeight, dp = Math.min(devicePixelRatio || 1, 2); if (cv.width !== Math.round(w * dp)) { cv.width = Math.round(w * dp); cv.height = Math.round(h * dp); } const g = cv.getContext('2d'); g.setTransform(dp, 0, 0, dp, 0, 0); strip(g, 0, 0, w, h, { td: r.td, num: r.env.ap.num, tier: r.tier.id, k, off: crashed }); }; draw(0); r.redraw = () => draw(1);
   // the reveal: class, score counting up, the smear on the runway, then the three categories one by one
   const quick = reduced(), steps = $$('.step', s), on = x => x && x.classList.add('on'), T = quick ? 0 : 1; const byc = c2 => $(c2, s);
@@ -120,7 +120,7 @@ export function result(r) {
   later(() => { on(byc('.tier')); sfx.sting(r.tier.id); }, 250 * T); later(() => on(byc('.tline')), 650 * T);
   let t = 900; if (!crashed) { later(() => { on(byc('.score')); let last = -1; anim(900, k => { const n = Math.round(r.total * (1 - (1 - k) ** 3)); if (n !== last) { $('#tot').textContent = n; if (n - last > 1 || n % 2) sfx.tick(n / 100); last = n; } }, () => on($('#tag'))); }, t * T); t += 900; }
   later(() => { on(cv); anim(800, draw); }, t * T); t += 550; $$('.cat', s).forEach((e, n) => { later(() => { on(e); $('.meter i', e).style.setProperty('--v', rows(r)[n].v / 100); sfx.row(rows(r)[n].v / 100); }, t * T); t += 260; }); later(() => { steps.forEach(on); s.done = true; const f = $('.go', s); if (f && keyed() && !dialogs.length) f.focus({ preventScroll: true }); }, t * T);
-  s.onclick = e => { const k = e.target.closest('[data-k]'); if (!k) { if (!s.done) { timers.forEach(clearTimeout); settle(); s.done = true; } return; } sfx.tap(); if (k.dataset.k === 'share') shareDlg(r); else if (k.dataset.k === 're') { unlockSpeech(); wake(true); retry(); } else r.daily ? home() : free(); };
+  s.onclick = e => { const k = e.target.closest('[data-k]'); if (!k) { if (!s.done) { timers.forEach(clearTimeout); settle(); s.done = true; } return; } sfx.tap(); if (k.dataset.k === 'share') shareDlg(r); else if (k.dataset.k === 're') { wake(true); retry(); } else if (k.dataset.k === 'next') another(true); else r.daily || r.quick ? home() : free(); };
 }
 
 // ---- share
@@ -169,7 +169,7 @@ export function free() {
   // aircraft portraits, taken in whatever scenery is loaded
   const put = id => { const h = $(`[data-ph="${id}"]`, s); if (h && shots[id]) h.replaceWith(shots[id]); }; for (const id of PLANE_IDS) shots[id] ? put(id) : later(() => { try { shots[id] = game.portrait(id); put(id); } catch (e) { console.warn(e); } }, 120 + PLANE_IDS.indexOf(id) * 160);
 }
-export async function flyFree() { sfx.start(); unlockSpeech(); wake(true); const { env, opts } = freeSetup(); await covered('Heading to ' + env.ap.name, p => game.prepare(env, opts, p)); game.begin(settings.level); flight(); }
+export async function flyFree() {  sfx.start(); wake(true); const { env, opts } = freeSetup(); await covered('Heading to ' + env.ap.name, p => game.prepare(env, opts, p)); game.begin(settings.level); flight(); }
 
 // ---- statistics
 function statsScreen() {

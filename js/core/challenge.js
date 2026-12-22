@@ -63,6 +63,12 @@ export function challengeFor(key) {
   return Object.assign(env, { key, no: dayNumber(key), stars: rate(env) });
 }
 
+// A quick approach: the same sensible mix of airport, aircraft and weather, straight in, in any order. `r` is a random number source.
+export function quickFor(r, last) {
+  let e; for (let i = 0; i < 12; i++) { e = challengeFor(keyOf(Math.floor(r() * (EPOCH - 1)))); if (!last || (e.airport !== last.airport && (e.plane !== last.plane || i > 5))) break; }
+  const q = Object.assign(e, { turnDeg: 0, appStr: 'Straight in', key: '', no: 0 }); q.stars = rate(q); return q;
+}
+
 // Difficulty, 1 to 5, from what actually makes a landing harder.
 export function rate(e) {
   const jet = e.plane !== 'c172';

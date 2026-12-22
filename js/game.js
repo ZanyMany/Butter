@@ -23,8 +23,8 @@ export function applyLevel(level) { // changing it in flight keeps the easiest l
 // ---- set-up
 export async function prepare(env, opts = {}, progress) {
   if (G.phase !== 'menu') menu(); // stop the clock first: the old flight must not tick on with the new aircraft
-  const g = groundFor(env); env.isWater = g.isWater; env.terrainH = g.terrainH; G.env = env; G.opts = opts; G.daily = !!opts.daily;
-  sim.setEnv(env); sim.setMode(opts.daily ? 'daily' : 'free'); sim.setSpawn(opts.spawn || 'approach'); sim.applyPlane(env.plane, opts.approach);
+  const g = groundFor(env); env.isWater = g.isWater; env.terrainH = g.terrainH; G.env = env; G.opts = opts; G.daily = !!opts.daily; G.quick = !!opts.quick;
+  sim.setEnv(env); sim.setMode(opts.daily || opts.quick ? 'daily' : 'free'); sim.setSpawn(opts.spawn || 'approach'); sim.applyPlane(env.plane, opts.approach);
   const key = [env.airport, env.time, env.wx, env.seed, env.w.vis, env.w.ceil, env.windRelDeg, env.windKt, stage.stats().quality].join();
   if (key !== worldKey) { worldKey = ''; const ok = await stage.loadWorld(env, progress); if (!ok) return false; worldKey = key; } else if (progress) progress(1);
   stage.selectPlane(env.plane); sim.reset(); seedDemo(); return true;
@@ -52,12 +52,12 @@ Object.assign(sim.hooks, {
 });
 export function resultOf(td, a, crashed) {
   const sc = td && !crashed ? scoreOf(td, a) : { smooth: 0, centre: 0, zone: 0, total: 0, penalties: [] }, total = crashed ? 0 : sc.total;
-  return { env: G.env, daily: G.daily, level: G.used, plane: sim.P.id, td, sc, total, crashed: crashed || '', bounce: a.bounce, tail: a.tail, tier: crashed ? tierOf(-1) : tierOf(Math.max(1, total)), advice: advice(sc, td, { bounce: a.bounce, tail: a.tail, crashed, plane: sim.P.id }), info: {} };
+  return { env: G.env, daily: G.daily, quick: G.quick, level: G.used, plane: sim.P.id, td, sc, total, crashed: crashed || '', bounce: a.bounce, tail: a.tail, tier: crashed ? tierOf(-1) : tierOf(Math.max(1, total)), advice: advice(sc, td, { bounce: a.bounce, tail: a.tail, crashed, plane: sim.P.id }), info: {} };
 }
 function finish() {
   const a = sim.A, r = G.result = resultOf(a.td, a, a.crashed); G.clip = replay.clip({ td: a.crashed && !a.td ? null : a.td, tdT: a.tdT, after: 5 });
   if (G.daily) { reload(); r.info = record(rec.data, { key: G.env.key, plane: r.plane, apt: G.env.airport, level: r.level, s: r.total, a: r.sc.smooth, b: r.sc.centre, c: r.sc.zone, vs: a.td ? a.td.vs : 0, x: a.td ? a.td.x : 0, d: a.td ? a.td.d : 0, crashed: !!a.crashed }, { device: rec.device }); r.saved = persist(); r.pbNow = personalBest(rec.data, r.level === 'assisted'); r.streak = streaks(rec.data, today.key); }
-  else if (!a.td || a.crashed) { reload(); record(rec.data, { level: r.level, s: 0, crashed: true }, { daily: false, device: rec.device }); persist(); }
+  else if (G.quick || !a.td || a.crashed) { reload(); record(rec.data, { level: r.level, s: r.total, crashed: !a.td || !!a.crashed }, { daily: false, device: rec.device }); persist(); }
   startReplay(); on.result(r);
 }
 export function startReplay() { release(); G.phase = 'replay'; stage.view.mode = 'replay'; stage.view.dip = 1; playT = G.clip ? G.clip.t0 : 0; evI = 0; }
@@ -78,13 +78,13 @@ import THREE from './three.js'; const AX = new THREE.Vector3(1, 0, 0), AZ = new 
 export function advance(dt) { // physics in fixed 240 Hz steps, so the result does not depend on the frame rate
   acc = Math.min(acc + dt, 0.25); while (acc > sim.DT) { stick.step(sim.DT, ctl); sim.step(sim.DT); acc -= sim.DT; replay.capture(sim.A, ctl.brake); if (sim.A.crashed && sim.A.done) { acc = 0; break; } }
 }
-function speakWarnings() { const w = sim.warnText, c = sim.cautText; if (w && w !== lastWarn) say(w.toLowerCase(), true); if (c && c !== lastCaut) say(c.replace(' · ', ' ').toLowerCase()); lastWarn = w; lastCaut = c; }
+function speakWarnings() { const w = sim.warnText, c = sim.cautText; if (w && w !== lastWarn) say(w, true); if (c && c !== lastCaut) say(c); lastWarn = w; lastCaut = c; }
 export function frame(dt) {
   G.t += dt; pollPad(); stage.pace(dt); let a, o = {}, vdt = dt;
   if (G.phase === 'fly') {
     a = sim.A; const live = !G.paused;
     if (live) { if (!(a.crashed && a.done)) advance(dt); a = sim.A; stage.feel(a, dt); if (!G.end) speakWarnings();
-      if (pend) { pend.tail = a.tail; pend.bounce = pend.bounce || a.bounce; if (G.tutorial) { if (!a.crashed && a.t - pend.t > 4 && a.td) { pend = null; G.tutorial.finished(a); } } else if (!G.daily && !a.crashed && (a.t - pend.t > 3.5 || !a.td)) legDone(); }
+      if (pend) { pend.tail = a.tail; pend.bounce = pend.bounce || a.bounce; if (G.tutorial) { if (!a.crashed && a.t - pend.t > 4 && a.td) { pend = null; G.tutorial.finished(a); } } else if (!G.daily && !G.quick && !a.crashed && (a.t - pend.t > 3.5 || !a.td)) legDone(); }
       if (G.end) { G.end += dt; if (G.end > (a.crashed ? 1.3 : 0.9)) { G.end = 0; if (G.tutorial) G.tutorial.finished(a); else finish(); a = G.phase === 'replay' && G.clip ? replay.sample(G.clip, playT, play) : a; } } } else vdt = 0;
     if (G.phase === 'fly') on.hud(a, vdt); sfx.set(a, live && !(a.crashed && a.done), live ? 1 : 0); // level 0 also mutes one-shots that are still ringing
   } else if (G.phase === 'replay') {

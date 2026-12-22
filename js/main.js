@@ -22,7 +22,7 @@ input.act = (a, e) => {
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) scr.pause(); else newDay(); });
 addEventListener('resize', () => { stage.resize(); if (G.result && G.result.redraw && scr.current === 'result') G.result.redraw(); });
-function newDay() { scr.tickClock(); if (dateKey() !== today.key && (scr.current === 'home' || scr.current === 'brief') && !scr.busy()) scr.home(); }
+function newDay() { scr.tickClock(); if (dateKey() !== today.key && scr.current === 'brief' && !scr.busy()) scr.home(); }
 setInterval(newDay, 20000);
 function fail(h, t) { const l = $('.load'); $('#cover').classList.remove('off'); l.innerHTML = `<b style="font-size:26px;font-stretch:100%">${h}</b><p style="margin-top:12px">${t}</p>`; }
 
