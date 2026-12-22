@@ -51,7 +51,7 @@ export function setLook(m) { lookMode = ['film', 'retro', 'clean'].includes(m) ?
 let auto = true, slow = 0, fast = 0, avg = 16, settle = 0;
 export function setQuality(q) { auto = q === 'auto'; const phone = matchMedia('(pointer:coarse)').matches; maxPR = q === 'low' ? 1.1 : q === 'medium' ? 1.5 : 2; quality = q === 'low' ? 0.3 : q === 'medium' || (auto && phone) ? 0.6 : 1; scale = 1; settle = 90; if (renderer) resize(); return quality; }
 export function pace(dt) { if (!auto || document.hidden) return; if (settle-- > 0) return; avg = lerp(avg, Math.min(dt * 1000, 80), 0.06); if (avg > 21) { slow++; fast = 0; } else if (avg < 14) { fast++; slow = 0; } else slow = fast = 0; if (slow > 50 && scale > 0.55) { scale = Math.max(0.55, scale * 0.85); slow = 0; settle = 40; resize(); } else if (fast > 600 && scale < 1) { scale = Math.min(1, scale * 1.12); fast = 0; settle = 40; resize(); } }
-export const stats = () => ({ scale, quality, avg, calls: renderer.info.render.calls, tris: renderer.info.render.triangles });
+export const stats = () => ({ scale, quality, avg, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
 
 // ---- airfields
 let building = 0;
