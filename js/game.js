@@ -21,6 +21,7 @@ export function applyLevel(level) { // changing it in flight keeps the easiest l
 }
 // ---- set-up
 export async function prepare(env, opts = {}, progress) {
+  if (G.phase !== 'menu') menu(); // stop the clock first: the old flight must not tick on with the new aircraft
   const g = groundFor(env); env.isWater = g.isWater; env.terrainH = g.terrainH; G.env = env; G.opts = opts; G.daily = !!opts.daily;
   sim.setEnv(env); sim.setMode(opts.daily ? 'daily' : 'free'); sim.setSpawn(opts.spawn || 'approach'); sim.applyPlane(env.plane, opts.approach);
   const key = [env.airport, env.time, env.wx, env.seed, env.w.vis, env.w.ceil, env.windRelDeg, env.windKt, stage.stats().quality].join();
@@ -84,7 +85,7 @@ export function frame(dt) {
     if (live) { if (!(a.crashed && a.done)) advance(dt); a = sim.A; stage.feel(a, dt); if (!G.end) speakWarnings();
       if (pend) { pend.tail = a.tail; pend.bounce = pend.bounce || a.bounce; if (G.tutorial) { if (!a.crashed && a.t - pend.t > 4 && a.td) { pend = null; G.tutorial.finished(a); } } else if (!G.daily && !a.crashed && (a.t - pend.t > 3.5 || !a.td)) legDone(); }
       if (G.end) { G.end += dt; if (G.end > (a.crashed ? 1.3 : 0.9)) { G.end = 0; if (G.tutorial) G.tutorial.finished(a); else finish(); a = G.phase === 'replay' && G.clip ? replay.sample(G.clip, playT, play) : a; } } } else vdt = 0;
-    if (G.phase === 'fly') on.hud(a, vdt); sfx.set(a, live && !(a.crashed && a.done));
+    if (G.phase === 'fly') on.hud(a, vdt); sfx.set(a, live && !(a.crashed && a.done), live ? 1 : 0); // level 0 also mutes one-shots that are still ringing
   } else if (G.phase === 'replay') {
     if (G.clip) { const s = playT - G.clip.ref, k = G.clip.td && s > -0.9 && s < 1.1 ? 0.4 : 1, t0 = playT; if (!(tap && tapHold)) playT += dt * k; if (playT > G.clip.t1) { playT = G.clip.t0; evI = 0; stage.view.dip = 1; }
       for (const e of G.clip.events) if (e.t > t0 && e.t <= playT && sfx.ready) sfx[e.name](...e.args); a = replay.sample(G.clip, playT, play); o = { s: playT - G.clip.ref, td: G.clip.td }; sfx.set(a, true, 0.45); } else { a = sim.A; o = { s: 0, td: a.td }; sfx.set(a, false); }

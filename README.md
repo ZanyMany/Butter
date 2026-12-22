@@ -1,17 +1,24 @@
 # Butter
 
-A daily airliner landing game in the browser. Everyone flies the same short approach each day — same runway, turn onto final, wind, gusts and time of day — and the landing is scored on **smoothness** (sink rate), **centreline** and the **touchdown zone**.
+A new landing every day, in the browser. Everyone flies the same approach: same airport, aircraft, wind, weather and light. The landing is scored on **smoothness** (sink rate), **centreline** and the **touchdown zone**, and lands you somewhere between Survived and Butter.
 
 ## Play
 
-Open `index.html` through any static web server (the sounds are loaded with `fetch`, so opening the file directly from disk will run silent):
+Serve the folder with any static web server. There is no build step and nothing is loaded from another site.
 
 ```sh
 python3 -m http.server 8000
 # then visit http://localhost:8000
 ```
 
-It also works as-is on GitHub Pages.
+It works as it is on GitHub Pages.
+
+- **Daily approach.** Seven fictional airports, six times of day, ten kinds of weather. The draw depends only on your local calendar date.
+- **Flight school.** Six short steps, ending in a landing.
+- **Free flight.** Any aircraft, airport, weather, wind and time. Start on final, downwind, on the runway or at a height and distance you choose. Touch-and-goes are scored one by one.
+- **Three flying modes.** Assisted (steadier controls, coach, extra guidance), Realistic, and Expert (no gates, path marker or autothrust). Wind and weather are identical in all three. Assisted results are labelled and never replace an unassisted best.
+- **Results.** A replay, what went well, what to change, a share card, a text version and a short video clip.
+- **Statistics.** Streaks, score history, calendar and distribution, stored in your browser. Save a backup to move them.
 
 ## Aircraft
 
@@ -32,10 +39,31 @@ Proportions come from Boeing's 737NG Airport Planning document and Airbus A320 A
 
 ## Controls
 
-- **Phone:** right thumb is the stick; left thumb slides up/down for thrust and sideways for rudder.
-- **Keyboard:** W A S D / arrows stick, Q E rudder, Shift / Ctrl thrust, G gear, F / V flaps, T autothrust, Space brakes, C view, R retry, Esc close menus.
-- **Gamepad:** mode-2 sticks.
+- **Touch:** the right half of the screen is the stick. On the left half, drag up and down for thrust and sideways for rudder.
+- **Keyboard:** W A S D or arrows fly, Q E rudder, Shift more thrust, Z (or Ctrl) less thrust, Space brakes, T autothrust, F / V flaps, G gear, C view, R start again, Esc or P pause. Hold the right mouse button to look around. Prefer Z over Ctrl: browsers do not let a page block Ctrl+W.
+- **Gamepad:** right stick flies, left stick is rudder, triggers change the thrust, A gear, B / X flaps, Y view, LB brakes, RB autothrust, Start pauses. RC transmitters and other non-standard pads keep the mode-2 layout with an absolute throttle.
+
+## Code
+
+| | |
+|---|---|
+| `js/core/` | Simulation, aircraft, airports, weather, daily challenge, scoring, saved records. No page or graphics code, so it runs in Node. |
+| `js/world/` | Scenery, sky, aircraft models, flight deck, cameras and film look |
+| `js/game.js`, `js/replay.js` | One flight from set-up to result, and the flight recorder |
+| `js/audio.js`, `js/input.js`, `js/share.js`, `js/tutorial.js`, `js/coach.js` | What they say |
+| `js/ui/` | Screens, in-flight display, statistics |
+| `tests/` | `npm test` (Node 20 or later, nothing to install) |
+
+The tests compare the flight model with 72 runs recorded from the first release, check that a date gives the same challenge in every time zone, cover scoring, streaks and storage, and have a scripted pilot land sixty dailies under two control systems.
+
+Changing anything in `js/core/challenge.js`, or the order of the airports, aircraft or weather lists, changes future challenges. A test holds a fingerprint of the draw so that this cannot happen by accident.
+
+Adding `?debug` to the address exposes the game's modules as `__b` in the console.
+
+A global leaderboard is not included. [docs/leaderboard.md](docs/leaderboard.md) compares the options.
 
 ## Credits
 
 Sounds are real recordings from [Freesound.org](https://freesound.org) released under CC0 (public domain).
+
+[three.js](https://threejs.org) r128 is included under the MIT licence. Archivo and B612 are included under the SIL Open Font License, see `fonts/`.
