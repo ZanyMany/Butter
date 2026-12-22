@@ -75,12 +75,12 @@ function addGuides() {
 const frame = (w, h, t) => frameGeo[w] || (frameGeo[w] = (() => { const rr = (s, x, y, r) => { s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); }; const s = new THREE.Shape(); rr(s, w, h, h * 0.35); const o = new THREE.Path(); rr(o, w - t, h - t, h * 0.35 - t * 0.6); s.holes.push(o); return new THREE.ShapeGeometry(s, 8); })());
 export function buildGates() {
   for (const m of gateMeshes) { guides.remove(m); m.material.dispose(); } gateMeshes = [];
-  for (const g of sim.gates) { const m = new THREE.Mesh(frame(g.w, g.h, g.w * 0.03), new THREE.MeshBasicMaterial({ color: 0xffb574, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.position.set(g.p.x, g.p.y + 4, g.p.z); m.rotation.y = g.p.psi; m.userData = { g, k: 0 }; guides.add(m); gateMeshes.push(m); }
+  for (const g of sim.gates) { const m = new THREE.Mesh(frame(g.w, g.h, g.w * 0.055), new THREE.MeshBasicMaterial({ color: 0xffb574, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.position.set(g.p.x, g.p.y + 4, g.p.z); m.rotation.y = g.p.psi; m.userData = { g, k: 0 }; guides.add(m); gateMeshes.push(m); }
 }
 export const guide = { gates: true, box: false };
 function updateGuides(a, dt, t) {
   const fly = view.mode === 'fly'; guides.visible = fly && guide.gates; aimBox.visible = fly && guide.box && !a.td; aimBox.material.uniforms.t.value = t;
-  let n = 0; for (const m of gateMeshes) { const { g } = m.userData; if (!g.passed) { m.userData.k = 0; m.visible = n < 5; m.material.color.setHex(0xffb574); m.material.opacity = [0.95, 0.6, 0.4, 0.25, 0.14][n] || 0; m.scale.setScalar(1); n++; } else { const k = m.userData.k += dt; m.visible = k < 0.6; m.material.color.setHex(g.hit ? 0x7dffb0 : 0x9aa3ad); m.material.opacity = (g.hit ? 0.9 : 0.35) * (1 - k / 0.6); m.scale.setScalar(1 + (g.hit ? k * 0.5 : 0)); } }
+  let n = 0; for (const m of gateMeshes) { const { g } = m.userData; if (!g.passed) { m.userData.k = 0; m.visible = n < 5; m.material.color.setHex(n ? 0xffe3c4 : 0xff9a3c); m.material.opacity = [1, 0.75, 0.5, 0.32, 0.2][n] || 0; m.scale.setScalar(1); n++; } else { const k = m.userData.k += dt; m.visible = k < 0.6; m.material.color.setHex(g.hit ? 0x7dffb0 : 0x9aa3ad); m.material.opacity = (g.hit ? 0.9 : 0.35) * (1 - k / 0.6); m.scale.setScalar(1 + (g.hit ? k * 0.5 : 0)); } }
 }
 
 // ---- simulation state -> aircraft
@@ -115,7 +115,7 @@ export function feel(a, dt) {
 // ---- cameras
 let gaze = 0, gazeV = 0, fovNow = 56; export const freeLook = { x: 0, y: 0 };
 const setFov = (f, dt) => { fovNow = dt > 0 ? lerp(fovNow, f, 1 - Math.exp(-dt * 6)) : f; if (Math.abs(camera.fov - fovNow) > 0.02) { camera.fov = fovNow; camera.updateProjectionMatrix(); } };
-const floorY = (x, z) => { let y = 1.6; if (world && world.env.terrain) y = Math.max(y, world.env.terrain(x, z) + 3); return y; };
+const floorY = (x, z) => { let y = 1.6; if (world && world.env.terrainH) y = Math.max(y, world.env.terrainH(x, z) + 3); return y; };
 export const portrait = () => H > W;
 function chase(a, att, dt) {
   const P = sim.P, rig = tq.setFromEuler(E.set(att.th * 0.75 + freeLook.y, att.psi + freeLook.x, -att.phi * 0.45, 'YXZ')), k = portrait() ? 1.22 : 1;
@@ -134,7 +134,7 @@ const lookFrom = (px, py, pz, tx, ty, tz) => { camera.position.set(px, Math.max(
 function attract(a, t) { // slow orbit around the aircraft on final, framed so the menu text has room
   const P = sim.P, R = P.chase[0] * (P.kind === 'prop' ? 0.86 : 0.92) * (portrait() ? 1.5 : 1), q = -0.62 + Math.sin(t * 0.05) * 0.32, psi = sim.attitude(a.q).psi, A = psi + Math.PI + q, y = R * (0.1 + 0.05 * Math.sin(t * 0.037));
   const cx = a.pos.x + Math.sin(A + Math.PI) * -R, cz = a.pos.z + Math.cos(A + Math.PI) * -R; lookFrom(cx, a.pos.y + y, cz, a.pos.x, a.pos.y, a.pos.z);
-  camera.rotateY((portrait() ? 0 : 14) * D2R); camera.rotateX((portrait() ? -13 : -2) * D2R); setFov(portrait() ? 58 : 42, 0);
+  camera.rotateY((portrait() ? 0 : H < 520 ? 19 : 14) * D2R); camera.rotateX((portrait() ? -13 : -2) * D2R); setFov(portrait() ? 58 : 42, 0);
 }
 function brief(a, t) { // a slow drift down the approach, looking at the runway
   const k = (t * 0.021) % 1, e = 0.5 - 0.5 * Math.cos(k * Math.PI * 2), z = lerp(1500, 700, e), x = lerp(-420, 300, e), y = Math.min(lerp(230, 150, e), world && world.env.w.ceil ? world.env.w.ceil * 0.75 : 999); lookFrom(x, y, z, 0, 0, -760); camera.rotateX((portrait() ? -11 : 0) * D2R); setFov(portrait() ? 62 : 46, 0);
@@ -142,6 +142,7 @@ function brief(a, t) { // a slow drift down the approach, looking at the runway
 // replay: four fixed shots cut to the moment of touchdown. `s` is seconds from touchdown, `td` the touchdown point.
 export function replayShot(a, s, td) {
   const P = sim.P, jet = P.kind === 'jet', k = jet ? 1 : 0.42, p = a.pos, tx = td ? td.x : 0, tz = td ? -td.d : -sim.AIM;
+  if (!td) { lookFrom(p.x + 34 * k, p.y + 7 * k, p.z + 34 * k, p.x, p.y, p.z); setFov(42, 0); return 'chase'; }
   if (s < -5) { const q = p.z + (jet ? 30 : 12); lookFrom(tx - 26 * k, 5, tz + 190 * k, p.x, p.y, p.z); setFov(clamp(2400 * k / Math.max(60, camera.position.distanceTo(p)) + 8, 9, 50), 0); return 'threshold' + (q > 0 ? '' : ''); }
   if (s < -1.7) { lookFrom(p.x + 31 * k, p.y + 2.5 * k, p.z + 24 * k, p.x, p.y - 0.4, p.z - 4 * k); setFov(40, 0); return 'wing'; }
   if (s < 2.4) { lookFrom(tx + 15 * k + (jet ? 4 : 2), 1.0, p.z - (jet ? 6 : 3) + s * 1.2, p.x + 1.2 * k, p.y - (jet ? 2.4 : 0.7), p.z + 1); setFov(38, 0); return 'wheels'; }
@@ -151,7 +152,7 @@ export let shake = true; export const setShake = v => { shake = v; };
 
 export function render(a, dt, t, o = {}) {
   const att = pose(a, dt, t); updateGuides(a, dt, t); const cp = view.mode === 'fly' && view.cockpit;
-  if (view.mode === 'fly') (cp ? cockpit : chase)(a, att, dt); else if (view.mode === 'attract') attract(a, t); else if (view.mode === 'brief') brief(a, t); else if (view.mode === 'replay') replayShot(a, o.s, o.td);
+  if (view.mode === 'fly') (cp ? cockpit : chase)(a, att, dt); else if (view.mode === 'attract') attract(a, t); else if (view.mode === 'brief') brief(a, t); else if (view.mode === 'replay') { replayShot(a, o.s, o.td); if (!view.centre) { const v = Math.tan(camera.fov * D2R / 2); portrait() ? camera.rotateX(-Math.atan(0.52 * v)) : camera.rotateY(Math.atan(0.42 * v * W / H)); } } // keep the aircraft clear of the result panel
   view.fresh = false; plane.visible = !cp && view.mode !== 'brief'; deck.update(dt, a, cp, quality > 0.7 ? 24 : 15);
   const vib = view.mode === 'fly' && shake ? (cp ? 0.35 : 1) * a.shake + a.jolt * 0.8 : 0;
   if (vib > 0.005) { camera.rotateX(noise(a.t * 23, 9) * vib * 0.006); camera.rotateY(noise(a.t * 19, 10) * vib * 0.004); camera.position.y += noise(a.t * 29, 11) * vib * (cp ? 0.02 : 0.12); }
@@ -167,3 +168,9 @@ export function draw() {
 export function setView(cp) { if (view.cockpit === cp) return; view.cockpit = cp; view.init = view.fresh = true; view.dip = 1; }
 export const project = v => v.project(camera);
 export { plane, MODELS };
+// One still for the share card, rendered at its own size. Runs in a single task, so nothing flickers on screen.
+export function snapshot(a, w, h, shot) {
+  const pr = renderer.getPixelRatio(), keep = { W, H, mode: view.mode, cp: view.cockpit, look: lookMode, vis: guides.visible }; W = w; H = h; renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h; post.size();
+  view.mode = 'still'; guides.visible = aimBox.visible = false; pose(a, 0, 0.5); plane.visible = true; deck.root.visible = false; shot(lookFrom, setFov); if (world) world.update(camera.position, a.pos, a.q, 1, 0, scene.fog, sim.windNow); view.dip = 0; draw();
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(canvas, 0, 0, w, h); view.mode = keep.mode; W = keep.W; H = keep.H; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); post.size(); return c;
+}

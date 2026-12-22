@@ -20,12 +20,12 @@ export function buildDeck(camera) {
   const jet = new THREE.Group(); root.add(jet);
   const shade = L(0x202227, 0.04), pnl = L(0x474c55, 0.16), frm = L(0x2a2d33, 0.05), bez = L(0x17191d, 0.05), knob = L(0x0f1013, 0.1), trim = L(0x5c626c, 0.12);
   box(jet, 2.5, 0.03, 0.34, shade, 0.5, -0.243, -1.12, 0.1); { const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.5, 12), shade); lip.rotation.z = Math.PI / 2; lip.position.set(0.5, -0.264, -0.955); jet.add(lip); }
-  box(jet, 0.66, 0.064, 0.03, pnl, 0.53, -0.312, -0.99, -0.1); const mcp = screen(jet, 0.46, 0.036, 0.53, -0.31, -0.972, -0.1, 512, bez); for (let i = 0; i < 3; i++) { const k = rod(jet, 0.009, 0.02, knob, 0.53 + (i - 1) * 0.153 + 0.052, -0.342, -0.968, Math.PI / 2); k.rotation.x = Math.PI / 2 - 0.1; }
+  box(jet, 0.66, 0.058, 0.03, bez, 0.53, -0.258, -0.945, -0.1); const mcp = screen(jet, 0.46, 0.036, 0.53, -0.257, -0.927, -0.1, 512, bez); for (let i = 0; i < 3; i++) { const k = rod(jet, 0.009, 0.02, knob, 0.53 + (i - 1) * 0.153 + 0.052, -0.283, -0.926, Math.PI / 2); k.rotation.x = Math.PI / 2 - 0.1; }
   box(jet, 3.2, 0.62, 0.03, pnl, 0.5, -0.57, -1.165, -0.2);
   box(jet, 0.03, 0.7, 1.7, frm, -0.78, -0.6, -0.45); box(jet, 0.03, 0.7, 1.7, frm, 1.84, -0.6, -0.45);
   slab(jet, [[-0.024, -0.42], [0.024, -0.42], [0.017, 0.36], [-0.017, 0.36]], 0.03, frm, 0.53, 0.14, -1.08);
   box(jet, 2.6, 0.09, 0.3, frm, 0.5, 0.525, -0.98, 0.35); box(jet, 0.06, 0.95, 0.06, frm, -0.64, 0.1, -0.9, 0.1, 0, -0.3); box(jet, 0.06, 0.95, 0.06, frm, 1.7, 0.1, -0.9, 0.1, 0, 0.3); box(jet, 0.07, 0.05, 1.3, frm, -0.77, -0.235, -0.35);
-  const sc = [screen(jet, 0.205, 0.205, -0.045, -0.418, -1.128, -0.2, 512, bez), screen(jet, 0.205, 0.205, 0.187, -0.418, -1.128, -0.2, 512, bez), screen(jet, 0.205, 0.205, 0.53, -0.418, -1.128, -0.2, 512, bez)];
+  const sc = [-0.135, 0.187, 0.522].map(x => screen(jet, 0.29, 0.29, x, -0.486, -1.108, -0.2, 640, bez));
   const ped = new THREE.Group(); ped.position.set(0.53, -0.62, -0.86); jet.add(ped); box(ped, 0.3, 0.16, 0.42, pnl, 0, -0.07, 0.04, 0.14); for (const x of [-0.075, 0, 0.075]) box(ped, 0.006, 0.012, 0.2, knob, x, 0.022, 0.0, 0.14);
   const levers = [-0.036, 0.036].map(x => { const g = new THREE.Group(); g.position.set(x, -0.04, 0.02); ped.add(g); box(g, 0.016, 0.13, 0.016, trim, 0, 0.07, 0); box(g, 0.056, 0.03, 0.034, L(0xd9d5cb, 0.12), 0, 0.142, 0); return g; });
   const mkYoke = (parent, x, y, z, s, m) => { const col = new THREE.Group(); col.position.set(x, y, z); parent.add(col); rod(col, 0.02 * s, 0.3, m, 0, -0.02, -0.14, Math.PI / 2 - 0.25); const w = new THREE.Group(); col.add(w); box(w, 0.1 * s, 0.05 * s, 0.03, m, 0, 0, 0); for (const sd of [-1, 1]) { rod(w, 0.0125 * s, 0.1 * s, m, sd * 0.09 * s, -0.012 * s, 0, 0, Math.PI / 2 + sd * 0.25); rod(w, 0.0145 * s, 0.125 * s, m, sd * 0.14 * s, 0.045 * s, 0, 0, sd * 0.12); } return { col, w, z, y }; };
@@ -112,7 +112,7 @@ export function buildDeck(camera) {
   let acc = 1, kind = 'jet', id = 'a320';
   return { root,
     select(p) { id = p; kind = p === 'c172' ? 'ga' : 'jet'; jet.visible = kind === 'jet'; ga.visible = kind === 'ga'; yoke737.col.visible = p === 'b738'; stick.visible = p === 'a320'; acc = 1; },
-    light(dark, sunny) { for (const [m, c, glow] of lit) m.emissive.copy(c).multiplyScalar(dark ? glow * 2.6 : 0.05).multiply(new THREE.Color(dark ? 0xffd9b0 : 0xffffff)); },
+    light(dark, sunny) { for (const [m, c, glow] of lit) { m.color.copy(c).multiplyScalar(dark ? 0.22 : 1); m.emissive.copy(c).multiplyScalar(dark ? glow * 1.5 : 0.05).multiply(new THREE.Color(dark ? 0xffd9b0 : 0xffffff)); } },
     update(dt, a, show, rate = 24) {
       root.visible = show; if (!show) return; const c = sim.ctl, sx = clamp(c.sx + c.kx, -1, 1), sy = clamp(c.sy + c.ky, -1, 1), e = 1 - Math.exp(-dt * 14);
       for (const y of [yoke737, yokeC]) { y.w.rotation.z = lerp(y.w.rotation.z, -sx * 1.1, e); y.col.position.z = lerp(y.col.position.z, y.z + sy * 0.06, e); } stick.rotation.z = lerp(stick.rotation.z, -sx * 0.3, e); stick.rotation.x = lerp(stick.rotation.x, sy * 0.3, e); for (const l of levers) l.rotation.x = lerp(l.rotation.x, 0.5 - c.lever * 1.05, e); const pz = lerp(-0.86, -0.92, c.lever); plunger.position.z = pz; plunger.userData.k.position.z = pz + 0.06;

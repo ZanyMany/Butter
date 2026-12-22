@@ -82,6 +82,6 @@ export function briefing(e) {
   if (e.hwKt <= -2) out.push('A slight tailwind will carry you further down the runway.');
   if (e.tod.dark) out.push('At night the runway lights are your best height cue.');
   if (e.turnDeg >= 90) out.push('Follow the gates round the turn onto final.');
-  if (!out.length) out.push('Calm conditions. A good day for a very high score.');
+  if (!out.length) out.push(e.windKt <= 6 ? 'Calm conditions. A good day for a very high score.' : 'A steady breeze down the runway and nothing else to worry about.');
   return out.slice(0, 2);
 }
