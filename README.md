@@ -16,7 +16,7 @@ It works as it is on GitHub Pages.
 - **Daily approach.** Seven fictional airports, six times of day, ten kinds of weather. The draw depends only on your local calendar date.
 - **Flight school.** Six short steps, ending in a landing.
 - **Free flight.** Any aircraft, airport, weather, wind and time. Start on final, downwind, on the runway or at a height and distance you choose. Touch-and-goes are scored one by one.
-- **Three flying modes.** Assisted (steadier controls, coach, extra guidance), Realistic, and Expert (no gates, path marker or autothrust). Wind and weather are identical in all three. Assisted results are labelled and never replace an unassisted best.
+- **Three flying modes.** Assisted (steadier controls and a marked landing zone, with optional hints), Realistic, and Expert (no gates, path marker or autothrust). Wind and weather are identical in all three. Assisted results are labelled and never replace an unassisted best.
 - **Results.** A replay, what went well, what to change, a share card, a text version and a short video clip.
 - **Statistics.** Streaks, score history, calendar and distribution, stored in your browser. Save a backup to move them.
 
@@ -39,7 +39,7 @@ Proportions come from Boeing's 737NG Airport Planning document and Airbus A320 A
 
 ## Controls
 
-- **Touch:** the right half of the screen is the stick, and it centres wherever the thumb lands. On the left are two separate sliders: thrust (upright, stays where it is put) and rudder (across, springs back). Each answers only to a finger that starts on it. The panel in the middle holds the aircraft systems; flick or tap between flaps, gear and autothrust. In Assisted, letting go of the stick levels the wings (this can be turned off in Settings).
+- **Touch:** the right half of the screen is the stick, and it centres wherever the thumb lands. On the left are two separate sliders: thrust (upright, stays where it is put) and rudder (across, springs back). Each answers only to a finger that starts on it. The aircraft holds its angle when the stick is let go; nothing levels the wings for you. The panel in the middle works the flaps; flick it sideways for gear and autothrust. Free flight and flight school are under Settings, Practice.
 - **Keyboard:** W A S D or arrows fly, Q E rudder, Shift more thrust, Z (or Ctrl) less thrust, Space brakes, T autothrust, F / V flaps, G gear, C view, R start again, Esc or P pause. Hold the right mouse button to look around. Prefer Z over Ctrl: browsers do not let a page block Ctrl+W.
 - **Gamepad:** right stick flies, left stick is rudder, triggers change the thrust, A gear, B / X flaps, Y view, LB brakes, RB autothrust, Start pauses. RC transmitters and other non-standard pads keep the mode-2 layout with an absolute throttle.
 

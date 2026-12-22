@@ -74,7 +74,7 @@ export const STARS = ['', 'Gentle', 'Moderate', 'Tricky', 'Hard', 'Brutal'];
 // Plain-language notes for the briefing: at most two, most important first.
 export function briefing(e) {
   const out = [], side = e.windRelDeg > 0 ? 'right' : 'left';
-  if (e.w.vis < 2000) out.push(`Visibility is ${e.w.vis} m. Trust the pink diamonds until the lights appear.`);
+  if (e.w.vis < 2000) out.push(`Visibility is ${e.w.vis} m. ${e.plane === 'c172' ? 'Follow the gates' : 'Trust the pink diamonds'} until the lights appear.`);
   else if (e.w.ceil && e.w.ceil < 230) out.push(`You break out of cloud at about ${Math.round(e.w.ceil * 3.28084 / 50) * 50} ft.`);
   if (e.xwKt >= (e.plane === 'c172' ? 6 : 9)) out.push(`${e.xwKt} kt of crosswind from the ${side}. Straighten the nose with rudder just before touchdown.`);
   if (e.gustKt >= 7) out.push('Gusty. Expect the speed to move around, and make small corrections.');

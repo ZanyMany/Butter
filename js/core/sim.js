@@ -267,7 +267,7 @@ export function step(dt) {
   if (!a.onGround && law === 'fbw') {
     // Assisted: Airbus-style normal law (dynamic inversion): stick = roll rate / pitch rate, neutral holds bank and flight path
     let pCmd;
-    if (Math.abs(sx) > 0.03) { pCmd = sx * 22 * D2R; a.bankHold = att.phi + pR * 0.5; }
+    if (Math.abs(sx) > 0.03) { pCmd = sx * 22 * D2R; a.bankHold = att.phi + pR * (ctl.soft ? 0.2 : 0.5); }
     else { a.bankHold = clamp(a.bankHold, -33 * D2R, 33 * D2R); if (Math.abs(a.bankHold) < 1.5 * D2R) a.bankHold *= 1 - dt; pCmd = clamp((a.bankHold - att.phi) * 1.5, -8 * D2R, 8 * D2R); }
     if (Math.abs(att.phi) > 67 * D2R) pCmd = -Math.sign(att.phi) * 12 * D2R;
     const ClNeed = IZ * (pCmd - pR) * 3 / (qdS * B) - (CLP * pR + CLR * rR) * B * hV0 - CLB * beta - CLDR * a.dr;
@@ -306,6 +306,10 @@ export function step(dt) {
     if (Math.abs(sy) < 0.05 && ra > 50) a.trim = clamp(a.trim + clamp(-a.thdot * 1.5, -1.2 * D2R, 1.2 * D2R) * dt, -DEMAX, DEMAX);
     a.de = clamp(a.trim + es * DEMAX * (P.kind === 'prop' ? 0.85 : 0.55), -DEMAX, DEMAX);
     a.da = clamp(sx, -1, 1) * DAMAX;
+    if (ctl.hold) { // hands off: a light, limited trim keeps the bank where the pilot left it. Gusts still push it around.
+      if (Math.abs(sx) > 0.03) a.bankHold = att.phi + pR * 0.2;
+      else a.da = clamp((IZ * (clamp((a.bankHold - att.phi) * 1.2, -8 * D2R, 8 * D2R) - pR) * 2.5 / (qdS * B) - (CLP * pR + CLR * rR) * B * hV0 - CLB * beta - CLDR * a.dr) / CLDA, -0.4 * DAMAX, 0.4 * DAMAX);
+    }
     const rc = G * Math.tan(att.phi) / V;
     const yd = P.yawDamper ? clamp((-(rR - rc) * 2.2 + beta * 1.4) * clamp(3175 / qd, 0.4, 3), -10 * D2R, 10 * D2R) : 0;
     a.dr = clamp(ped * DRMAX * 0.6 + yd * (1 - Math.abs(ped) * 0.7), -DRMAX, DRMAX);
@@ -480,7 +484,7 @@ export function step(dt) {
     if (ra < 750 && a.gear === 0) cautText = 'TOO LOW · GEAR';
     else if (V * KT > FL[Math.round(a.flapPos)].vfe + 4) cautText = 'OVERSPEED · FLAPS';
     else if (Math.abs(att.phi) > 35 * D2R) cautText = 'BANK ANGLE';
-    else if (ra < 1000 && a.pos.z > 0 && glideDots() > 1.3) cautText = 'GLIDESLOPE';
+    else if (P.kind === 'jet' && ra < 1000 && a.pos.z > 0 && glideDots() > 1.3) cautText = 'GLIDESLOPE';
   }
   a.jolt *= 1 - 6 * dt;
   a.shake = Math.max(a.shake * (1 - 3 * dt), a.onGround ? gsp / 600 * (a.surf[1] ? 1 : 2.5) : 0, (alpha > fc.ac - 2 * D2R ? 0.25 : 0), turb * 0.04 * clamp(1 - h / 400, 0.3, 1));

@@ -17,7 +17,7 @@ const { ctl } = sim; let worldKey = '', acc = 0, clock = 0, demo = replay.makeSt
 
 onSettings(s => { stage.setLook(s.look); stage.setShake(s.shake); });
 export function applyLevel(level) { // changing it in flight keeps the easiest level used on the result
-  G.level = level; ctl.law = LEVEL[level].law; stage.guide.gates = level !== 'expert'; stage.guide.box = level === 'assisted'; if (G.phase === 'fly' && LEVELS.indexOf(level) < LEVELS.indexOf(G.used)) G.used = level;
+  G.level = level; ctl.law = LEVEL[level].law; ctl.hold = true; stage.guide.gates = level !== 'expert'; stage.guide.box = level === 'assisted'; if (G.phase === 'fly' && LEVELS.indexOf(level) < LEVELS.indexOf(G.used)) G.used = level;
   if (sim.A) sim.A.trim = sim.A.de; if (level === 'expert') setAT(false);
 }
 // ---- set-up
@@ -76,7 +76,7 @@ import THREE from './three.js'; const AX = new THREE.Vector3(1, 0, 0), AZ = new 
 
 // ---- clock
 export function advance(dt) { // physics in fixed 240 Hz steps, so the result does not depend on the frame rate
-  acc = Math.min(acc + dt, 0.25); while (acc > sim.DT) { stick.step(sim.DT, ctl, sim.A, sim.attitude(sim.A.q), G.level === 'assisted' && settings.wings); sim.step(sim.DT); acc -= sim.DT; replay.capture(sim.A, ctl.brake); if (sim.A.crashed && sim.A.done) { acc = 0; break; } }
+  acc = Math.min(acc + dt, 0.25); while (acc > sim.DT) { stick.step(sim.DT, ctl); sim.step(sim.DT); acc -= sim.DT; replay.capture(sim.A, ctl.brake); if (sim.A.crashed && sim.A.done) { acc = 0; break; } }
 }
 function speakWarnings() { const w = sim.warnText, c = sim.cautText; if (w && w !== lastWarn) say(w.toLowerCase(), true); if (c && c !== lastCaut) say(c.replace(' · ', ' ').toLowerCase()); lastWarn = w; lastCaut = c; }
 export function frame(dt) {

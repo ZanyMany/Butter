@@ -38,7 +38,7 @@ export function advice(sc, td, { bounce, tail, crashed, plane } = {}) {
     if (/nose/i.test(crashed)) return 'Hold the nose up in the flare so the main wheels touch first.';
     if (/gear/i.test(crashed)) return 'Lower the landing gear before you reach 1,000 ft.';
     if (/off the runway/i.test(crashed)) return 'Line up early. Small bank angles are enough once you are on final.';
-    if (/lost/i.test(crashed)) return 'Follow the gates round the turn, then the pink diamonds.';
+    if (/lost/i.test(crashed)) return 'Follow the gates round the turn, then line up with the runway.';
     return 'Keep the path marker on the runway and fly small corrections.';
   }
   if (tail) return 'Too much nose-up. Hold the attitude in the flare instead of pulling further.';

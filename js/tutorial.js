@@ -5,7 +5,6 @@ import { G } from './game.js';
 import * as game from './game.js';
 import { makeEnv } from './core/challenge.js';
 import { input } from './input.js';
-import { settings } from './state.js';
 import { sfx } from './audio.js';
 import { $, el } from './ui/dom.js';
 
@@ -22,7 +21,7 @@ let i = 0, prog = 0, memo = {}, box, phase = '';
 const STEPS = [
   { h: 'Raise and lower the nose', p: () => how({ touch: 'Put your right thumb on the stick. Pull down to raise the nose, push up to lower it.', keyboard: 'Hold ↓ or S to raise the nose. ↑ or W lowers it.', gamepad: 'Pull the right stick back to raise the nose, forward to lower it.' }) + ' Try both.', art: demo(side, rot('0 52 44;-11 52 44;-11 52 44;7 52 44;0 52 44')),
     run(a, att, dt) { const d = (att.th - memo.th0) / D2R; if (d > 2.5) memo.up = 1; if (d < -1.5 && memo.up) memo.dn = 1; if (sim.ctl.sy > 0.2) memo.pull = (memo.pull || 0) + dt; return clamp(d / 2.5, 0, 1) * 0.5 * (memo.up ? 0 : 1) + (memo.up ? 0.5 : 0) + (memo.dn ? 0.5 : 0); } },
-  { h: 'Bank left and right', p: () => how({ touch: 'Move the stick sideways.', keyboard: 'Hold ← or →, or A or D.', gamepad: 'Move the right stick sideways.' }) + (settings.wings ? ' Let go and the wings level themselves.' : ' Let go and the bank stays where it is.') + ' Bank both ways, then level off.', art: demo(back, rot('0 56 40;-18 56 40;-18 56 40;18 56 40;0 56 40')),
+  { h: 'Bank left and right', p: () => how({ touch: 'Move the stick sideways.', keyboard: 'Hold ← or →, or A or D.', gamepad: 'Move the right stick sideways.' }) + ' Let go and the bank stays, so level the wings yourself. Bank both ways, then level off.', art: demo(back, rot('0 56 40;-18 56 40;-18 56 40;18 56 40;0 56 40')),
     run(a, att) { const b = att.phi / D2R; if (b > 8) memo.r = 1; if (b < -8) memo.l = 1; const n = (memo.r || 0) + (memo.l || 0); return n < 2 ? n * 0.35 : Math.abs(b) < 4 ? 1 : 0.75; } },
   { h: 'Use the thrust', p: () => how({ touch: 'Slide the tall lever on the left: up for more thrust, down for less.', keyboard: 'Hold Shift for more thrust, Z for less.', gamepad: 'Right trigger adds thrust, left trigger removes it.' }) + ' Get ' + (memo.want || 0) + ' kt on the clock.', art: demo(side, '').replace('</g></svg>', '</g><path d="M104 44h-18" stroke="#ffb574" stroke-width="4" stroke-linecap="round"><animate attributeName="d" values="M100 44h2;M100 44h10;M100 44h2" dur="2.4s" repeatCount="indefinite"/></path></svg>'),
     start(a) { memo.k0 = a.Vias * KT; memo.want = Math.round(memo.k0 + 8); }, run(a) { return clamp((a.Vias * KT - memo.k0) / (memo.want - memo.k0), 0, 1); }, end() { game.setAT(true); } },
