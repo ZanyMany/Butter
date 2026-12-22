@@ -1,0 +1,10 @@
+{
+  "name": "butter",
+  "private": true,
+  "type": "module",
+  "description": "Daily landing game. No build step: the site is served exactly as it is in this folder.",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --import ./tests/setup.mjs --test tests/*.test.mjs"
+  }
+}
