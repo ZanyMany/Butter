@@ -10,14 +10,14 @@ import * as scr from './ui/screens.js';
 import * as hud from './ui/hud.js';
 import { tutorial } from './tutorial.js';
 import { $, $$ } from './ui/dom.js';
-import { sfx } from './audio.js';
+import { sfx, buzz } from './audio.js';
 
 document.body.dataset.input = input.device;
 addEventListener('keydown', e => { if (/^(Tab|Arrow|Enter)/.test(e.code)) document.body.classList.add('keyed'); }, true); addEventListener('pointerdown', () => document.body.classList.remove('keyed'), true); hud.build();
 on.result = r => scr.result(r); on.frame = dt => tutorial.frame(dt);
 input.act = (a, e) => {
   const c = sim.ctl; if (a === 'pause') scr.pause(); else if (a === 'back') scr.back(); else if (a === 'menukey') { if (e.code === 'Escape' || (e.code === 'KeyP' && scr.current === 'fly' && scr.busy())) { e.preventDefault(); scr.back(); } else if ((e.code === 'Enter' || e.code === 'Space') && document.activeElement === document.body) { const g = $('.dlg .go') || $('#ui .go'); if (g) { e.preventDefault(); g.click(); } } else if (e.code === 'KeyR' && scr.current === 'result' && !scr.busy()) scr.retry(); }
-  else if (a === 'focus') { const box = $$('.dlg').pop() || $('#ui'), l = $$('button:not([disabled]),input,summary', box).filter(x => x.offsetParent), i = l.indexOf(document.activeElement); if (l.length) { const n = l[(i + e + l.length) % l.length]; n.focus(); n.scrollIntoView({ block: 'nearest' }); } } else if (a === 'press') { const f = document.activeElement; if (f && f !== document.body) f.click(); }
+  else if (a === 'detent') { sfx.detent(); buzz(6, 0.15); } else if (a === 'focus') { const box = $$('.dlg').pop() || $('#ui'), l = $$('button:not([disabled]),input,summary', box).filter(x => x.offsetParent), i = l.indexOf(document.activeElement); if (l.length) { const n = l[(i + e + l.length) % l.length]; n.focus(); n.scrollIntoView({ block: 'nearest' }); } } else if (a === 'press') { const f = document.activeElement; if (f && f !== document.body) f.click(); }
   else if (game.live()) { if (a === 'retry') scr.retry(); else if (a === 'view') game.toggleView(); else if (a === 'at') game.setAT(!c.at); else if (a === 'atOff') game.setAT(false); else if (a === 'gear') game.gear(); else if (a === 'flapDown') game.flap(1); else if (a === 'flapUp') game.flap(-1); }
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) scr.pause(); else newDay(); });

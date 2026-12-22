@@ -9,6 +9,7 @@ import { groundFor } from './world/scenery.js';
 import { scoreOf, tierOf, advice } from './core/scoring.js';
 import { record, LEVELS, personalBest, streaks } from './core/store.js';
 import { input, pollPad, release } from './input.js';
+import * as stick from './stick.js';
 
 export const G = { phase: 'menu', paused: false, daily: true, env: null, opts: {}, level: 'assisted', used: 'assisted', result: null, clip: null, end: 0, t: 0, legs: [], tutorial: null };
 export const on = { hud() {}, result() {}, call() {}, toast() {}, landing() {}, started() {}, gate() {}, frame() {}, caution() {} };
@@ -30,7 +31,7 @@ export async function prepare(env, opts = {}, progress) {
 }
 export function begin(level = settings.level) {
   hush(); release(); G.level = G.used = level; G.result = null; G.clip = null; G.end = 0; G.legs = []; pend = null; acc = 0; lastWarn = lastCaut = '';
-  sim.reset(); applyLevel(level); if (!settings.autothrust && ctl.at) ctl.at = false; if (level === 'expert') ctl.at = false;
+  sim.ctl.soft = true; sim.reset(); applyLevel(level); if (!settings.autothrust && ctl.at) ctl.at = false; if (level === 'expert') ctl.at = false;
   if (sim.A) sim.A.trim = sim.A.de; replay.start(); sfx.reset(); G.phase = 'fly'; G.paused = false; stage.view.mode = 'fly'; stage.setView(settings.view === 'cockpit'); stage.view.init = stage.view.fresh = true; stage.view.dip = 1; stage.buildGates(); sfx.start(); sfx.boot(); on.started();
 }
 export function menu(mode = 'attract') { hush(); release(); G.phase = 'menu'; G.paused = false; stage.view.mode = mode; stage.view.dip = 1; seedDemo(); }
@@ -75,7 +76,7 @@ import THREE from './three.js'; const AX = new THREE.Vector3(1, 0, 0), AZ = new 
 
 // ---- clock
 export function advance(dt) { // physics in fixed 240 Hz steps, so the result does not depend on the frame rate
-  acc = Math.min(acc + dt, 0.25); while (acc > sim.DT) { sim.step(sim.DT); acc -= sim.DT; replay.capture(sim.A, ctl.brake); if (sim.A.crashed && sim.A.done) { acc = 0; break; } }
+  acc = Math.min(acc + dt, 0.25); while (acc > sim.DT) { stick.step(sim.DT, ctl, sim.A, sim.attitude(sim.A.q), G.level === 'assisted' && settings.wings); sim.step(sim.DT); acc -= sim.DT; replay.capture(sim.A, ctl.brake); if (sim.A.crashed && sim.A.done) { acc = 0; break; } }
 }
 function speakWarnings() { const w = sim.warnText, c = sim.cautText; if (w && w !== lastWarn) say(w.toLowerCase(), true); if (c && c !== lastCaut) say(c.replace(' · ', ' ').toLowerCase()); lastWarn = w; lastCaut = c; }
 export function frame(dt) {

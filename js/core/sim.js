@@ -283,7 +283,7 @@ export function step(dt) {
       qCmd = Math.abs(sy) > 0.03 ? sy * 5 * D2R : (target - att.th) * 1.2;
     } else {
       if (a.flareTh !== null && ra > 60) a.flareTh = null;
-      if (Math.abs(sy) > 0.03) { qCmd = sy * 5 * D2R + turnFF; a.gamHold = gam; }
+      if (Math.abs(sy) > 0.03) { qCmd = sy * 5 * D2R + turnFF; a.gamHold = gam + (ctl.soft ? clamp((fc.cl0 + CLA * alpha + CLDE * a.de - M * G / (qdS * Math.cos(att.phi))) / CLA, -0.05, 0.05) * 0.9 : 0); } // soft: hold the path the nose is already taking us to, so the nose does not drop back when the stick is let go
       else qCmd = clamp((a.gamHold - gam) * 1.0, -3 * D2R, 3 * D2R) + turnFF;
     }
     const aProt = fc.ac - 2.5 * D2R;

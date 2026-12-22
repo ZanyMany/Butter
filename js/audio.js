@@ -114,6 +114,7 @@ export const sfx = {
     this.play('chime', 0.22, 2.6); // the only chime: once, when the systems come up
   },
   touch(k, crab) { if (this.ctx && sim.P.kind !== 'prop') this.play('rollout', 0.5 + k * 0.3, 0.12); }, // per-wheel hits come from wheel()
+  detent() { this.play('switch', 0.16, 0, 1.5); }, // a lever dropping into its notch
   clunk() { this.play('switch', 0.7); },
   gearMove() { this.play('switch', 0.7); this.play('gear', 0.8, 0.25); },
   flapMove() { this.play('switch', 0.7); this.play('flaps', 0.55, 0.15); },

@@ -5,7 +5,8 @@ import * as sim from '../core/sim.js';
 import * as stage from '../world/stage.js';
 import * as game from '../game.js';
 import { G, on } from '../game.js';
-import { bindZones, input } from '../input.js';
+import { bindStick, bindThrust, bindRudder, leverPos, LEVER, input } from '../input.js';
+import { stick } from '../stick.js';
 import { fmt } from '../core/scoring.js';
 import { TIER_C } from '../share.js';
 import { $, el, icon } from './dom.js';
@@ -15,23 +16,37 @@ const root = $('#hud'); let q = {}, memo = {}, papiC = [0, 0, 0, 0], callT, land
 const PAPI = [3.5, 3.17, 2.83, 2.5];
 const put = (k, val) => { if (memo[k] !== val) { memo[k] = val; q[k].textContent = val; } }, sty = (k, prop, val) => { const m = k + prop; if (memo[m] !== val) { memo[m] = val; q[k].style[prop] = val; } }, cls = (k, c, onoff) => { const m = k + '.' + c; if (memo[m] !== onoff) { memo[m] = onoff; q[k].classList.toggle(c, onoff); } }, vis = (k, onoff) => { const m = k + 'h'; if (memo[m] !== onoff) { memo[m] = onoff; q[k].hidden = !onoff; } };
 export function build() {
-  root.innerHTML = `<div id="lz" class="zone"></div><div id="rz" class="zone"></div><div class="ring" id="lr"><i></i></div><div class="ring" id="rr"><i></i></div>
+  root.innerHTML = `<div id="rz" class="zone"></div>
   <div class="htop"><button class="icon" data-a="pause" aria-label="Pause">${icon('pause')}</button><div class="hinfo"><span class="plc" id="hplc"></span><span><svg id="hwa" class="i" viewBox="0 0 24 24"><path d="M12 20V5M6.5 10.5L12 5l5.5 5.5"/></svg><span id="hw"></span></span><span id="hd"></span></div><button class="icon" data-a="view" aria-label="Change view">${icon('cam')}</button></div>
   <div class="hs"><b><span id="spd"></span><span class="u">kt</span></b><small id="tgt"></small><div class="dev" id="devb"><i id="dev"></i></div></div>
   <div class="ha"><b><span id="alt"></span><span class="u">ft</span></b><small id="vs"></small><div class="vsb"><i id="vsb"></i></div></div>
   <div class="loc" id="loc"><s></s><div class="dia" id="locd"></div></div><div class="gs" id="gs"><s></s><div class="dia" id="gsd"></div></div><div class="papi" id="papi" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <div class="fpm" id="fpm"><svg viewBox="-36 -36 72 72"><circle r="8"/><path d="M-26 0H-8M8 0H26M0-8V-15"/><circle class="cue" id="cue" r="30" opacity="0"/></svg></div>
   <div class="call" id="call" aria-hidden="true"></div><div class="warn" id="warn" role="alert" hidden></div><div class="caut" id="caut" hidden></div><div class="coach glass" id="coach" aria-live="polite" hidden></div>
-  <div class="thr" id="thr"><u id="thrN"></u><i id="thrL"></i></div><div class="thrt"><span id="thrT"></span><b id="n1"></b></div>
-  <canvas class="adi" id="adi" width="168" height="168"></canvas><div class="sys" id="sys"></div><div class="rud"><i id="rud"></i></div>
-  <div class="hb"><button data-a="at" id="bAT">Autothrust <kbd>T</kbd></button><button data-a="gear" id="bGear"><span id="gearT"></span> <kbd>G</kbd></button><div class="flap"><button data-a="flapUp" aria-label="Flaps up">−</button><span><span class="w">Flaps</span> <b id="flapN"></b> <kbd>F</kbd></span><button data-a="flapDown" aria-label="Flaps down">+</button></div></div>
+  <canvas class="adi" id="adi" width="168" height="168"></canvas>
+  <div class="ctls"><div class="thr" id="thr" aria-label="Thrust lever"><u id="thrN"></u><i id="thrL"></i></div><div class="thrt"><span id="thrT"></span><b id="n1"></b><small id="sys"></small></div><div class="rud" id="rudz" aria-label="Rudder"><s></s><i id="rud"></i><span>Rudder</span></div></div>
+  <div class="base" id="base" aria-hidden="true"><i></i></div>
+  <div class="sysp glass" id="sysp"><div class="tabs" id="tabs"><button data-p="flaps">Flaps</button><button data-p="gear"><em id="gearD"></em>Gear</button><button data-p="at"><em id="atD"></em>Autothrust</button></div><div class="pgs"><div id="pgs">
+    <div class="pg2"><button class="big2" data-a="flapUp" aria-label="Flaps up">−</button><div class="fl"><b id="flapN"></b><div id="flapS"></div></div><button class="big2" data-a="flapDown" aria-label="Flaps down">+</button></div>
+    <div class="pg2"><button class="wide2" data-a="gear" id="bGear"><span id="gearT"></span><kbd>G</kbd></button></div>
+    <div class="pg2"><button class="wide2" data-a="at" id="bAT"><span id="atT"></span><kbd>T</kbd></button></div></div></div></div>
   <div class="land glass" id="land" hidden></div>`;
-  q = {}; for (const e of root.querySelectorAll('[id]')) q[e.id] = e; memo = {}; bindZones(q.lz, q.rz, q.lr, q.rr);
-  root.addEventListener('pointerdown', e => { const b = e.target.closest('[data-a]'); if (b && b.dataset.a !== 'pause') { e.preventDefault(); input.act(b.dataset.a); } }); root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && (b.dataset.a === 'pause' || e.detail === 0)) input.act(b.dataset.a); });
+  q = {}; for (const e of root.querySelectorAll('[id]')) q[e.id] = e; memo = {}; bindStick(q.rz, q.base); bindThrust(q.thr); bindRudder(q.rudz); panel();
+  root.addEventListener('pointerdown', e => { const b = e.target.closest('.htop [data-a]'); if (b && b.dataset.a !== 'pause') { e.preventDefault(); input.act(b.dataset.a); } }); root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && (b.dataset.a === 'pause' || e.detail === 0)) input.act(b.dataset.a); });
+}
+// The systems panel: one system at a time. Tap a name or flick sideways to change it. A button acts when the finger lifts, so a flick across it does nothing.
+let pages = ['flaps'], page = 'flaps', nudged = '';
+function turn(p, quiet) { if (!pages.includes(p)) return; if (p !== page && !quiet) input.act('detent'); page = p; q.pgs.style.transform = `translateX(${-['flaps', 'gear', 'at'].indexOf(p) * 100}%)`; for (const b of q.tabs.children) b.setAttribute('aria-pressed', b.dataset.p === p); [...q.pgs.children].forEach((c, i) => { c.inert = ['flaps', 'gear', 'at'][i] !== p; }); }
+function panel() {
+  let st = null; const P = q.sysp; P.addEventListener('contextmenu', e => e.preventDefault());
+  P.addEventListener('pointerdown', e => { if (st || e.button > 0) return; e.preventDefault(); const b = e.target.closest('button'); st = { id: e.pointerId, x: e.clientX, y: e.clientY, b, done: false }; if (b) b.classList.add('dn'); try { P.setPointerCapture(e.pointerId); } catch (er) {} });
+  P.addEventListener('pointermove', e => { if (!st || e.pointerId !== st.id || st.done) return; const dx = e.clientX - st.x; if (Math.abs(dx) > 34) { st.done = true; if (st.b) st.b.classList.remove('dn'); const n = pages[pages.indexOf(page) + (dx < 0 ? 1 : -1)]; if (n) turn(n); } });
+  P.addEventListener('pointerup', e => { if (!st || e.pointerId !== st.id) return; const s = st; st = null; if (s.b) s.b.classList.remove('dn'); if (s.done || !s.b) return; if (s.b.dataset.p) turn(s.b.dataset.p); else input.act(s.b.dataset.a); });
+  P.addEventListener('pointercancel', () => { if (st && st.b) st.b.classList.remove('dn'); st = null; }); P.addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b && e.detail === 0) turn(b.dataset.p); });
 }
 export function show(x) { root.hidden = !x; }
 export function started() {
-  const P = sim.P, prop = P.kind === 'prop', e = G.env; memo = {}; vis('bAT', !prop && G.level !== 'expert'); vis('bGear', !!P.retract); vis('land', false); vis('coach', false); q.thr.querySelectorAll('s').forEach(s => s.remove()); for (const [d, n] of P.detents) q.thr.appendChild(el(`<s data-n="${n}" style="bottom:${(P.reverse ? 18 : 0) + d * (P.reverse ? 82 : 100)}%"></s>`));
+  const P = sim.P, prop = P.kind === 'prop', e = G.env; memo = {}; pages = ['flaps', P.retract && 'gear', !prop && G.level !== 'expert' && 'at'].filter(Boolean); for (const b of q.tabs.children) b.hidden = !pages.includes(b.dataset.p); q.tabs.hidden = pages.length < 2; turn(pages.includes(page) ? page : 'flaps', true); nudged = ''; q.flapS.innerHTML = sim.FL.map(() => '<i></i>').join(''); vis('land', false); vis('coach', false); q.thr.querySelectorAll('s').forEach(s => s.remove()); for (const [d, n] of P.detents) q.thr.appendChild(el(`<s data-n="${n}" style="bottom:calc(${LEVER / 2}px + (100% - ${LEVER}px) * ${(P.reverse ? 0.16 : 0) + d * (P.reverse ? 0.84 : 1)})"></s>`));
   put('hplc', e.ap.name + ' ' + e.ap.num); put('hw', e.windStr); lastKt = sim.A.Vias * KT; trend = 0; coachMsg = ''; q.call.style.opacity = 0; root.classList.toggle('teaching', !!G.tutorial);
 }
 export function call(t, ms = 950) { q.call.textContent = t; q.call.style.opacity = 1; clearTimeout(callT); callT = setTimeout(() => { q.call.style.opacity = 0; }, ms); }
@@ -52,11 +67,13 @@ export function update(a, dt) {
     const fl = prop ? 12 : 32, cue = G.level === 'assisted' && ra < fl * 3.5 && a.vel.y < 0 && !a.td; q.cue.setAttribute('opacity', cue ? 0.9 : 0); if (cue) q.cue.setAttribute('r', (8 + clamp((ra - fl) / (fl * 2.5), 0, 1) * 27).toFixed(1)); } else vis('fpm', false);
   const I = sim.ils(); for (const k of ['loc', 'gs']) vis(k, I.ils); vis('papi', I.ils); if (I.ils) { sty('locd', 'transform', `translateX(${(I.loc * 32).toFixed(1)}px) rotate(45deg)`); const u = q.gs.clientHeight / 5; sty('gsd', 'transform', `translateY(${(-I.gs * u).toFixed(1)}px) rotate(45deg)`); }
   // thrust: orange bar = lever, white fill = what the engine is really doing
-  const base = P.reverse ? 0.18 : 0, up = 1 - base, lev = sim.ctl.lever >= 0 ? base + sim.ctl.lever * up : base * (1 + sim.ctl.lever / 0.35), eng = prop ? clamp((a.rpm - 700) / (P.rpmMax - 700), 0, 1) : sim.n1ToLever(a.n1, sim.idleN1(a)); sty('thrL', 'bottom', (lev * 100).toFixed(1) + '%'); sty('thrN', 'transform', `scaleY(${(a.rev > 0.1 ? base * (1 - (a.n1 - P.idle) / (P.revMax - P.idle)) : base + eng * up).toFixed(3)})`);
-  put('n1', prop ? Math.round(a.rpm / 10) * 10 : a.n1.toFixed(0) + '%'); put('thrT', a.rev > 0.1 ? 'Reverse' : prop ? 'RPM' : sim.ctl.at ? 'Autothrust' : 'Thrust'); cls('bAT', 'on', sim.ctl.at);
-  put('gearT', a.gearPos > 0.99 ? 'Gear down' : a.gearPos < 0.01 ? 'Gear up' : 'Gear moving'); cls('bGear', 'on', a.gearPos > 0.99); cls('bGear', 'mv', a.gearPos > 0.01 && a.gearPos < 0.99); put('flapN', FL[a.flap].n + (Math.abs(a.flapPos - a.flap) > 0.03 ? '…' : ''));
-  put('sys', [P.spoilers ? (a.spl > 0.1 ? 'Spoilers out' : a.splArmed && !a.onGround ? 'Spoilers armed' : '') : '', a.abrake ? 'Autobrake' : sim.ctl.brake && a.onGround ? 'Brakes' : ''].filter(Boolean).join('\n')); q.sys.style.whiteSpace = 'pre';
-  sty('rud', 'transform', `translateX(${(clamp(sim.ctl.ped + sim.ctl.kp, -1, 1) * 37).toFixed(0)}px)`); if (!cp && !expert) adi(att);
+  const base = P.reverse ? 0.16 : 0, up = 1 - base, eng = prop ? clamp((a.rpm - 700) / (P.rpmMax - 700), 0, 1) : sim.n1ToLever(a.n1, sim.idleN1(a)), run = q.thr.clientHeight - LEVER; sty('thrL', 'transform', `translateY(${(-leverPos() * run).toFixed(1)}px)`); sty('thrN', 'height', (LEVER / 2 + run * (a.rev > 0.1 ? base * (1 - (a.n1 - P.idle) / (P.revMax - P.idle)) : base + eng * up)).toFixed(1) + 'px');
+  put('n1', prop ? Math.round(a.rpm / 10) * 10 : a.n1.toFixed(0) + '%'); put('thrT', a.rev > 0.1 ? 'Reverse' : prop ? 'RPM' : sim.ctl.at ? 'Autothrust' : 'Thrust'); cls('thr', 'auto', sim.ctl.at);
+  const gd = a.gearPos > 0.99, gu = a.gearPos < 0.01; put('gearT', gd ? 'Gear is down' : gu ? 'Gear is up' : 'Gear moving'); cls('bGear', 'on', gd); cls('gearD', 'on', gd); cls('gearD', 'mv', !gd); put('atT', sim.ctl.at ? 'Autothrust is on' : 'Autothrust is off'); cls('bAT', 'on', sim.ctl.at); cls('atD', 'on', sim.ctl.at);
+  put('flapN', FL[a.flap].n === '0' || FL[a.flap].n === 'UP' ? 'Up' : 'Flaps ' + FL[a.flap].n); if (memo.fs !== a.flap + '|' + a.flapPos.toFixed(2)) { memo.fs = a.flap + '|' + a.flapPos.toFixed(2); [...q.flapS.children].forEach((e, i) => { e.className = i === a.flap ? 'sel' : ''; e.style.setProperty('--f', clamp(a.flapPos - i + 1, 0, 1)); }); }
+  const need = /GEAR/.test((w || '') + (c || '')) && gu ? 'gear' : /FLAP/.test((w || '') + (c || '')) ? 'flaps' : ''; if (need !== nudged) { nudged = need; if (need) turn(need, true); } // a warning brings up the system it is about
+  put('sys', a.abrake ? 'Autobrake' : sim.ctl.brake && a.onGround ? 'Brakes' : P.spoilers && a.spl > 0.1 ? 'Spoilers out' : P.spoilers && a.splArmed && !a.onGround ? 'Spoilers armed' : '');
+  sty('rud', 'transform', `translateX(${((q.rudz.clientWidth / 2 - 30) * clamp(stick.busyR ? stick.dr : sim.ctl.ped + sim.ctl.kp, -1, 1)).toFixed(1)}px)`); if (!cp && !expert) adi(att);
   // coach
   if (!G.tutorial) { const m = G.level === 'assisted' && !w ? coach(a, att, G.env) : null, t = m ? m.t : ''; coachAge += dt; if (t !== coachMsg && (coachAge > 1.1 || (m && m.hot))) { coachMsg = t; coachAge = 0; vis('coach', !!t); if (t) { put('coach', t); cls('coach', 'hot', !!m.hot); } } }
   void pad3;
