@@ -7,6 +7,7 @@ import { buildScenery } from './scenery.js';
 import { buildDeck } from './deck.js';
 
 import * as wreck from './wreck.js';
+import { makeFx, softShadows, reflect, noMirror, tier, setTier, EMIT } from './fx.js';
 export const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0x0a0e16, 100, 20000);
 export const camera = new THREE.PerspectiveCamera(56, 1, 0.3, 40000); scene.add(camera);
 export let renderer, deck, world = null, canvas;
@@ -19,6 +20,7 @@ export function init(cv) {
   canvas = cv;
   renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.info.autoReset = true;
+  if (renderer.capabilities.isWebGL2) softShadows(quality > 0.7);
   buildModels(Math.min(8, renderer.capabilities.getMaxAnisotropy())); scene.add(plane);
   deck = buildDeck(camera); post = makePost(); addGuides(); resize();
 }
@@ -26,15 +28,16 @@ export function init(cv) {
 // ---- film look (kept from the first release): full resolution with a warm grade, or a 540-line retro image, or the raw render
 function makePost() {
   const gl2 = renderer.capabilities.isWebGL2, ms = gl2 && THREE.WebGLMultisampleRenderTarget, hdr = gl2 && renderer.extensions.get('EXT_color_buffer_float') ? { type: THREE.HalfFloatType } : {};
-  const film = ms ? new THREE.WebGLMultisampleRenderTarget(4, 4, Object.assign({ depthBuffer: true }, hdr)) : new THREE.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: true }, hdr)); if (ms) film.samples = 4;
+  const film = ms ? new THREE.WebGLMultisampleRenderTarget(4, 4, Object.assign({ depthBuffer: true }, hdr)) : new THREE.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: true }, hdr)); if (ms) film.samples = 4; const can = !!(ms && hdr.type), fx = can ? makeFx(renderer) : null; if (can) { film.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); film.depthTexture.minFilter = film.depthTexture.magFilter = THREE.NearestFilter; }
   const retro = new THREE.WebGLRenderTarget(4, 4, Object.assign({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true }, hdr));
-  const mat = new THREE.ShaderMaterial({ uniforms: { tD: { value: null }, res: { value: new THREE.Vector2(4, 4) }, lv: { value: 160 }, grain: { value: 0.012 }, time: { value: 0 }, dip: { value: 1 }, flash: { value: 0 } }, depthTest: false, depthWrite: false,
+  const mat = new THREE.ShaderMaterial({ uniforms: { tD: { value: null }, res: { value: new THREE.Vector2(4, 4) }, lv: { value: 160 }, grain: { value: 0.012 }, time: { value: 0 }, dip: { value: 1 }, flash: { value: 0 }, tAO: { value: null }, tSh: { value: null }, tBl: { value: null }, fxK: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tD; uniform vec2 res; uniform float lv, grain, time, dip, flash; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tD, tAO, tSh, tBl; uniform vec3 fxK; uniform vec2 res; uniform float lv, grain, time, dip, flash; varying vec2 vUv;
       float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
         vec2 px = floor(vUv * res); vec3 c = texture2D(tD, (px + 0.5) / res).rgb;
+        if (fxK.x > 0.0) { float o = texture2D(tAO, vUv).r; c *= mix(1.0, mix(o * o * 0.35 + o * 0.65, 1.0, smoothstep(1.0, 1.8, dot(c, vec3(0.333)))), fxK.x); } vec2 q4 = 4.0 / res; if (fxK.y > 0.0) c += (texture2D(tSh, vUv + q4).rgb + texture2D(tSh, vUv - q4).rgb + texture2D(tSh, vUv + vec2(q4.x, -q4.y)).rgb + texture2D(tSh, vUv + vec2(-q4.x, q4.y)).rgb) * 0.25 * fxK.y; c += texture2D(tBl, vUv).rgb * fxK.z;
         c += flash * (0.18 + c * 1.3) * vec3(0.85, 0.93, 1.1);
         c = mix(c, 0.78 + 0.22 * (1.0 - exp(-(c - 0.78) / 0.22)), step(0.78, c)); // soft highlight shoulder
         c = mix(c, c * vec3(1.03, 1.0, 0.95), 0.5); c = c * 1.03 - 0.012; c = c + 0.03 * (1.0 - c) * (1.0 - c);
@@ -42,7 +45,7 @@ function makePost() {
         vec2 q = vUv - 0.5; c *= 1.0 - 0.24 * pow(length(q * vec2(1.1, 1.0)) * 1.25, 2.4);
         gl_FragColor = vec4(clamp(c * dip, 0.0, 1.0), 1.0); }` });
   const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), bs = new THREE.Vector2(); sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
-  return { mat, sc, cam, film, retro, rt: film, size() {
+  return { mat, sc, cam, film, retro, fx, rt: film, size() { if (fx) { renderer.getDrawingBufferSize(bs); fx.size(bs.x, bs.y); }
     if (lookMode === 'retro') { const l = 540, w = Math.max(16, Math.round(l * W / H)); retro.setSize(w, l); this.rt = retro; mat.uniforms.res.value.set(w, l); mat.uniforms.lv.value = 40; mat.uniforms.grain.value = 0.016; }
     else { renderer.getDrawingBufferSize(bs); film.setSize(bs.x, bs.y); this.rt = film; mat.uniforms.res.value.copy(bs); mat.uniforms.lv.value = 160; mat.uniforms.grain.value = 0.012; }
     mat.uniforms.tD.value = this.rt.texture; } };
@@ -50,10 +53,10 @@ function makePost() {
 export function resize() { W = Math.max(1, innerWidth); H = Math.max(1, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, maxPR) * scale); renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); post.size(); }
 export function setLook(m) { lookMode = ['film', 'retro', 'clean'].includes(m) ? m : 'film'; if (post) post.size(); }
 // ---- quality. "auto" starts high and lets the resolution follow the measured frame time.
-let auto = true, slow = 0, fast = 0, avg = 16, settle = 0;
-export function setQuality(q) { auto = q === 'auto'; const phone = matchMedia('(pointer:coarse)').matches; maxPR = q === 'low' ? 1.1 : q === 'medium' ? 1.5 : 2; quality = q === 'low' ? 0.3 : q === 'medium' || (auto && phone) ? 0.6 : 1; scale = 1; settle = 90; if (renderer) resize(); return quality; }
-export function pace(dt) { if (!auto || document.hidden) return; if (settle-- > 0) return; avg = lerp(avg, Math.min(dt * 1000, 80), 0.06); if (avg > 21) { slow++; fast = 0; } else if (avg < 14) { fast++; slow = 0; } else slow = fast = 0; if (slow > 50 && scale > 0.55) { scale = Math.max(0.55, scale * 0.85); slow = 0; settle = 40; resize(); } else if (fast > 600 && scale < 1) { scale = Math.min(1, scale * 1.12); fast = 0; settle = 40; resize(); } }
-export const stats = () => ({ scale, quality, avg, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
+let wantTier = 3, auto = true, slow = 0, fast = 0, avg = 16, settle = 0;
+export function setQuality(q) { auto = q === 'auto'; const phone = matchMedia('(pointer:coarse)').matches; maxPR = q === 'low' ? 1.1 : q === 'medium' ? 1.5 : 2; quality = q === 'low' ? 0.3 : q === 'medium' || (auto && phone) ? 0.6 : 1; scale = 1; settle = 90; wantTier = q === 'low' ? 0 : phone && q !== 'high' ? 2 : q === 'medium' ? 2 : 3; setTier(wantTier); if (renderer) resize(); return quality; }
+export function pace(dt) { if (!auto || document.hidden) return; if (settle-- > 0) return; avg = lerp(avg, Math.min(dt * 1000, 80), 0.06); if (avg > 21) { slow++; fast = 0; } else if (avg < 14) { fast++; slow = 0; } else slow = fast = 0; if (slow > 50 && tier.level > 0 && scale < 0.9) { setTier(tier.level - 1); slow = 0; settle = 60; if (scale < 1) { scale = Math.min(1, scale * 1.1); resize(); } } else if (slow > 50 && scale > 0.55) { scale = Math.max(0.55, scale * 0.85); slow = 0; settle = 40; resize(); } else if (fast > 600 && scale < 1) { scale = Math.min(1, scale * 1.12); fast = 0; settle = 40; resize(); } }
+export const stats = () => ({ tier: tier.level, scale, quality, avg, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
 
 // ---- airfields
 let building = 0;
@@ -211,13 +214,21 @@ export function render(a, dt, t, o = {}) {
   if (vib > 0.005) { camera.rotateX(noise(a.t * 23, 9) * vib * 0.006); camera.rotateY(noise(a.t * 19, 10) * vib * 0.004); camera.position.y += noise(a.t * 29, 11) * vib * (cp ? 0.02 : 0.12); }
   drawSmoke(a.t);
   if (world) world.update(camera.position, broken ? wreck.centre() : a.pos, a.q, t, dt, scene.fog, sim.windNow);
+  if (world && world.drift) world.drift.update(camera.position, a, t, sim.windNow, sim.P.kind === 'jet' ? sim.P.size || 1 : 0.4, !broken && plane.visible && !(cp && Math.abs(lookX) < 1));
   lightning(dt, view.mode === 'fly' || view.mode === 'attract'); view.dip = Math.max(0, view.dip - dt * 4.5); draw();
 }
+const tv5 = new THREE.Vector2(), lampS = { on: false, p: V3(), d: V3() };
 export function draw() {
   plane.updateMatrixWorld(); camera.updateMatrixWorld(); FLEXT.inv.value.copy(plane.matrixWorld).invert(); FLEXT.up.value.set(0, 1, 0).applyQuaternion(plane.quaternion).transformDirection(camera.matrixWorldInverse);
   LIGHTRES.value = lookMode === 'retro' ? post.rt.height : renderer.getDrawingBufferSize(tv[5]).y;
   if (lookMode === 'clean') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
-  if (view.mode === 'still') post.mat.uniforms.flash.value = 0; post.mat.uniforms.time.value = performance.now() / 1000 % 100; post.mat.uniforms.dip.value = 1 - view.dip * 0.9; renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(post.sc, post.cam);
+  const fx = lookMode === 'film' && tier.level > 0 && world ? post.fx : null; EMIT.value = fx ? 2.4 : 1;
+  if (fx && camera.position.y < 500 && (world.wet || (world.water && tier.level > 1))) { renderer.getDrawingBufferSize(tv5); const hide = [...world.ground, ...(tier.level < 2 ? world.plants : []), deck.root, guides, aimBox]; if (bolt) hide.push(bolt); reflect(renderer, scene, camera, hide, tv5); } else noMirror();
+  if (view.mode === 'still') post.mat.uniforms.flash.value = 0; post.mat.uniforms.time.value = performance.now() / 1000 % 100; post.mat.uniforms.dip.value = 1 - view.dip * 0.9; renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
+  if (fx && !post.proven) { // a device that cannot give back the depth of the picture keeps the plain one
+    const gl = renderer.getContext(), f = renderer.properties.get(post.film).__webglFramebuffer; gl.bindFramebuffer(gl.FRAMEBUFFER, f); post.proven = true; const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; renderer.state.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (!ok) { post.fx = null; post.film.depthTexture = null; post.film.dispose(); setTier(0); noMirror(); draw(); return; } }
+  const pu = post.mat.uniforms; if (fx) { lampS.on = plane.visible && !!parts.landing; lampS.p.set(0, 0.2, -4).applyQuaternion(plane.quaternion).add(plane.position); lampS.d.set(0, -0.07, -1).normalize().applyQuaternion(plane.quaternion); fx.run(post.film, camera, world, scene.fog, lampS); pu.tAO.value = fx.ao.texture; pu.tSh.value = fx.shafts.texture; pu.tBl.value = fx.bloom.texture; pu.fxK.value.set(tier.level > 1 ? 0.85 : 0, tier.level > 1 ? 1 : 0, 0.16); } else pu.fxK.value.set(0, 0, 0);
+  renderer.setRenderTarget(null); renderer.render(post.sc, post.cam);
 }
 export function setView(cp) { if (view.cockpit === cp) return; view.cockpit = cp; view.init = view.fresh = true; view.dip = 1; }
 export const project = v => v.project(camera);

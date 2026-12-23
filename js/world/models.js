@@ -5,6 +5,7 @@ import { PLANES, PLANE_IDS } from '../core/aircraft.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const plane = new THREE.Group(); export let parts = {};
+import { EMIT } from './fx.js';
 export const LIGHTRES = { value: 720 }; // drawing height for light sizes
 // wing flex uniforms: plane frame inverse, plane 'up' in view space, tip deflection (m), semi-span
 export const FLEXT = { inv: { value: new THREE.Matrix4() }, up: { value: new THREE.Vector3(0, 1, 0) }, amt: { value: 0 }, semi: { value: 17 }, tail: { value: 9 }, tip: 0.75 };
@@ -29,7 +30,7 @@ export function buildModels(maxAniso) {
   const glowPt = (parent, c, x, y, z, metres, flex = 0) => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([x, y, z], 3));
     const m = new THREE.ShaderMaterial({
-      uniforms: { col: { value: new THREE.Color(c) }, op: { value: 1 }, size: { value: metres }, minPx: { value: 2 }, resY: LIGHTRES, flexOn: { value: flex },
+      uniforms: { col: { value: new THREE.Color(c) }, op: { value: 1 }, em: EMIT, size: { value: metres }, minPx: { value: 2 }, resY: LIGHTRES, flexOn: { value: flex },
         flexInv: FLEXT.inv, flexUp: FLEXT.up, flexAmt: FLEXT.amt, flexSemi: FLEXT.semi },
       vertexShader: `uniform float size, minPx, resY, flexOn, flexAmt, flexSemi; uniform mat4 flexInv; uniform vec3 flexUp;
         void main() {
@@ -39,11 +40,11 @@ export function buildModels(maxAniso) {
           gl_Position = projectionMatrix * mv;
           gl_PointSize = max(minPx, size * projectionMatrix[1][1] * resY * 0.5 / max(0.5, -mv.z));
         }`,
-      fragmentShader: `uniform vec3 col; uniform float op;
+      fragmentShader: `uniform vec3 col; uniform float op, em;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
           float core = smoothstep(0.38, 0.0, d), halo = pow(1.0 - d, 2.2) * 0.55;
-          gl_FragColor = vec4(mix(col, vec3(1.0), core * 0.6) * (core + halo) * op, 1.0);
+          gl_FragColor = vec4(mix(col, vec3(1.0), core * 0.6) * (core * em + halo) * op, 1.0);
         }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     Object.defineProperty(m, 'opacity', { get() { return m.uniforms.op.value; }, set(v) { if (m.uniforms) m.uniforms.op.value = v; } });

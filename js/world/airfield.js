@@ -30,19 +30,26 @@ const HEAD = `varying vec3 wP; uniform sampler2D nT, gT; uniform float RLn, slab
     float gear = exp(-pow((ax - 4.3) / 1.6, 2.0)) + 0.16 * exp(-pow(ax / 1.1, 2.0));
     return clamp(gear * z * smoothstep(0.30, 0.74, a * 0.62 + b * 0.38) * (0.55 + c * 0.9) * 1.25, 0.0, 0.8) * rub; }
 `;
+// Standing water: puddles gather in the low spots, and both they and the damp surface around them show the scene upside down
+const WETLOOK = k => `if (mirOn > 0.5) { vec2 p = wP.xz; vec3 V = normalize(cameraPosition - wP); float dist = length(cameraPosition - wP), pool = smoothstep(0.50, 0.66, texture2D(nT, p / 47.0 + 0.17).r * 0.75 + texture2D(nT, p / 12.0).g * 0.25), fr = 0.05 + 0.95 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+  vec2 rip = (vec2(texture2D(nT, p / 3.1 + rainT * 0.21).r, texture2D(nT, p.yx / 2.7 - rainT * 0.17).r) - 0.5) * mix(0.05, 0.014, pool) / (1.0 + dist * 0.03); vec3 r = mirror(wP, rip, mix(0.02, 0.003, pool)); gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.25 * pool), r, clamp(fr * mix(0.42, 1.0, pool) * ${k}, 0.0, 0.92)); }
+#include <fog_fragment>`;
+const RAIN = { value: 0 };
 const VERT = sh => { sh.vertexShader = 'varying vec3 wP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n wP = (modelMatrix * vec4(position, 1.0)).xyz;'); };
 
+import { MIRROR_GLSL, mirrorU } from './fx.js';
 export function buildAirfield({ env, T, L, R, tone, wet, quality, aniso, renderer, grain, noise, group, lights, animated, N }) {
   const RL = env.RL, dark = L.dark, theme = env.ap.theme, asphalt = T.runway === 'asphalt', pave = wet ? 0.6 : 1, sheen = wet ? 0x5a6068 : 0x0c0c0c, small = ['island', 'atoll', 'arctic'].includes(theme), snowy = !!T.snowy;
   const U = (o = {}) => Object.assign({ nT: { value: noise }, gT: { value: grain }, RLn: { value: RL }, slab: { value: 7.5 }, joint: { value: 0.5 }, rub: { value: 0 }, soft: { value: 0 } }, Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { value: v }])));
   const flatMat = m => { m.depthTest = m.depthWrite = false; return m; };
-  const lay = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = 0.02; m.renderOrder = order; m.receiveShadow = true; group.add(m); return m; };
+  const lay = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = 0.02; m.renderOrder = order; m.receiveShadow = true; m.userData.ground = true; group.add(m); return m; };
+  if (wet) animated.push(t => { RAIN.value = t % 1000; });
   const quad = (x, d, w, l) => new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).translate(x, 0, -d);
 
   function pavement(color, { slab = 7.5, joint = 0.5, rub = 0, far = null, spec = sheen } = {}) {
     const u = U({ slab, joint, rub }); if (far) u.farT = { value: far };
     const m = flatMat(new THREE.MeshPhongMaterial({ color, specular: spec, shininess: wet ? 90 : 22 }));
-    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); VERT(sh); sh.fragmentShader = HEAD + (far ? 'uniform sampler2D farT;\n' : '') + sh.fragmentShader.replace('#include <map_fragment>', `
+    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); VERT(sh); if (wet) { mirrorU(sh.uniforms); sh.uniforms.rainT = RAIN; sh.fragmentShader = MIRROR_GLSL + 'uniform float rainT;\n' + sh.fragmentShader.replace('#include <fog_fragment>', WETLOOK('1.0')); } sh.fragmentShader = HEAD + (far ? 'uniform sampler2D farT;\n' : '') + sh.fragmentShader.replace('#include <map_fragment>', `
       { vec2 p = wP.xz; float dist = length(cameraPosition - wP), near = exp(-dist / 260.0); vec2 q = vec2(p.x + slab * 0.5 * step(20.0, slab * 0.0), p.y) / slab, id = floor(q);
         float big = texture2D(nT, p / 71.0).r, mid = texture2D(nT, p / 19.0 + 0.3).g, fine = texture2D(gT, p / 2.7).r, fine2 = texture2D(gT, p / 11.0).r;
         float k = 0.80 + 0.26 * big + 0.16 * (mid - 0.5) + (h21(id) - 0.5) * 0.10 * joint; k *= mix(1.0, fine * 2.0, 0.42 * near) * mix(1.0, fine2 * 2.0, 0.30);
@@ -50,15 +57,15 @@ export function buildAirfield({ env, T, L, R, tone, wet, quality, aniso, rendere
         ${quality < 1 ? '' : `float crack = smoothstep(0.012, 0.0, abs(texture2D(nT, p / 13.0 + fine2 * 0.02).r - 0.5)) * smoothstep(0.62, 0.8, big) * exp(-dist / 70.0); k *= 1.0 - 0.22 * crack;`}
         diffuseColor.rgb *= k; ${rub ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.053, 0.055), tyre(p));' : ''}
         ${far ? 'vec4 f = texture2D(farT, vec2(p.x / 45.0 + 0.5, -p.y / RLn)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.86, 0.83) * (1.0 - tyre(p) * 0.8), f.r * smoothstep(420.0, 760.0, dist));' : ''} }`).replace('#include <common>', '#include <common>\n#define PAVE 1'); };
-    m.extensions = { derivatives: true }; m.customProgramCacheKey = () => 'pave' + (quality < 1 ? 0 : 1) + (rub ? 1 : 0) + (far ? 1 : 0); m.userData.own = far; return m;
+    m.extensions = { derivatives: true }; m.customProgramCacheKey = () => 'pave' + (wet ? 'w' : '') + (quality < 1 ? 0 : 1) + (rub ? 1 : 0) + (far ? 1 : 0); m.userData.own = far; return m;
   }
   // paint: worn by traffic, dirtied by rubber, bright enough to read. `fade`: the runway's own paint hands over to the far picture.
   function paintMat(color, { rub = 0, fade = false, map = null, wear = 1 } = {}) {
     const u = U({ rub }), m = flatMat(new THREE.MeshPhongMaterial({ color, specular: wet ? 0x40464c : 0x080808, shininess: 50, map })); Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); // blended, yet drawn with the solid ground so that aircraft cover it
-    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); VERT(sh); sh.fragmentShader = HEAD + sh.fragmentShader.replace('#include <map_fragment>', `
+    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); VERT(sh); if (wet) { mirrorU(sh.uniforms); sh.uniforms.rainT = RAIN; sh.fragmentShader = MIRROR_GLSL + 'uniform float rainT;\n' + sh.fragmentShader.replace('#include <fog_fragment>', WETLOOK('0.8')); } sh.fragmentShader = HEAD + sh.fragmentShader.replace('#include <map_fragment>', `
       ${map ? 'float ma = texture2D(map, vUv).a; diffuseColor.a *= ma;' : ''} { vec2 p = wP.xz; float dist = length(cameraPosition - wP), chip = texture2D(gT, p / 1.9).r * 0.6 + texture2D(nT, p / 9.0).r * 0.55; diffuseColor.a *= 1.0 - ${wear.toFixed(2)} * (0.18 + 0.75 * smoothstep(0.62, 0.86, chip)) * mix(0.35, 1.0, exp(-dist / 160.0));
         diffuseColor.rgb *= 0.90 + 0.14 * texture2D(nT, p / 14.0).g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09), tyre(p) * 0.92); ${fade ? 'diffuseColor.a *= smoothstep(760.0, 420.0, dist);' : 'diffuseColor.a *= smoothstep(2600.0, 900.0, dist);'} }`); };
-    m.customProgramCacheKey = () => 'paint' + (fade ? 1 : 0) + (map ? 1 : 0) + wear; m.extensions = { derivatives: true }; return m;
+    m.customProgramCacheKey = () => 'paint' + (wet ? 'w' : '') + (fade ? 1 : 0) + (map ? 1 : 0) + wear; m.extensions = { derivatives: true }; return m;
   }
 
   // ---- geometry helpers: a ribbon follows a line of points [x, d]

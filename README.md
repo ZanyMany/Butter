@@ -55,6 +55,8 @@ Proportions come from Boeing's 737NG Airport Planning document, Airbus A320 Airc
 |---|---|
 | `js/core/` | Simulation, aircraft, airports, weather, daily challenge, scoring, saved records. No page or graphics code, so it runs in Node. |
 | `js/world/` | Scenery, sky, aircraft models, flight deck, cameras and film look |
+| `js/world/fx.js` | Lighting: ambient occlusion (GTAO), soft shadows (PCSS), planar reflection, volumetric light, bloom, and the levels they step down through |
+| `js/world/flora.js`, `js/world/drift.js` | Fractal trees and grass with alpha-masked leaves; particles carried by a flow map |
 | `js/game.js`, `js/replay.js` | One flight from set-up to result, and the flight recorder |
 | `js/audio.js`, `js/input.js`, `js/share.js`, `js/tutorial.js`, `js/coach.js` | What they say |
 | `js/ui/` | Screens, in-flight display, statistics |

@@ -3,6 +3,7 @@
 import THREE from '../three.js';
 import { clamp, smooth, lerp, D2R } from '../core/math.js';
 import { canvas, texture } from './noise.js';
+import { EMIT } from './fx.js';
 
 const C = h => new THREE.Color(h);
 export function lightFor(env) { // colours and light levels for a time of day under a given weather
@@ -26,18 +27,18 @@ export const noiseTexture = tileNoise;
 
 export function buildSky(env, L, R, Q) {
   const group = new THREE.Group(), clearNight = L.dark && env.w.grey < 0.3;
-  const u = { top: { value: L.top.clone() }, mid: { value: L.mid.clone() }, hor: { value: L.hor.clone() }, sunDir: { value: L.sunDir }, sunC: { value: L.sunC }, glow: { value: (1 - env.w.grey) * (L.dark ? 0.35 : 1) }, low: { value: smooth(25, 3, env.tod.sunEl) }, moon: { value: L.dark ? 1 : 0 },
+  const u = { em: EMIT, top: { value: L.top.clone() }, mid: { value: L.mid.clone() }, hor: { value: L.hor.clone() }, sunDir: { value: L.sunDir }, sunC: { value: L.sunC }, glow: { value: (1 - env.w.grey) * (L.dark ? 0.35 : 1) }, low: { value: smooth(25, 3, env.tod.sunEl) }, moon: { value: L.dark ? 1 : 0 },
     layer: { value: 0 }, layerH: { value: 400 }, tC: { value: tileNoise() }, camXZ: { value: new THREE.Vector2() }, time: { value: 0 }, stars: { value: clearNight ? 1 : 0 }, aurora: { value: clearNight && env.airport === 'nordlys' ? 1 : 0 }, cloudC: { value: L.grey.clone() } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(30000, 32, 20), new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 top, mid, hor, sunDir, sunC, cloudC; uniform float glow, low, moon, layer, layerH, time, stars, aurora; uniform sampler2D tC; uniform vec2 camXZ; varying vec3 d;
+    fragmentShader: `uniform vec3 top, mid, hor, sunDir, sunC, cloudC; uniform float em, glow, low, moon, layer, layerH, time, stars, aurora; uniform sampler2D tC; uniform vec2 camXZ; varying vec3 d;
       float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       void main(){
         vec3 v = normalize(d); float e = max(v.y, 0.0);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.2, e)); c = mix(c, top, smoothstep(0.12, 0.75, e));
         float s = max(dot(v, sunDir), 0.0), az = max(dot(normalize(v.xz + 1e-5), normalize(sunDir.xz)), 0.0);
         c += sunC * glow * (0.34 * low * pow(az, 5.0) * exp(-e * 7.0) + 0.22 * pow(s, 12.0) + 0.4 * pow(s, 220.0));
-        c = mix(c, vec3(1.0, 0.97, 0.9) * mix(1.25, 0.95, moon), glow * smoothstep(mix(0.99955, 0.99992, moon), mix(0.99978, 0.99996, moon), s));
+        c = mix(c, vec3(1.0, 0.97, 0.9) * mix(1.25, 0.95, moon) * (1.0 + (em - 1.0) * 1.6), glow * smoothstep(mix(0.99955, 0.99992, moon), mix(0.99978, 0.99996, moon), s));
         if (stars > 0.0) { vec3 g = floor(v * 190.0); float r = h3(g); vec3 q = fract(v * 190.0) - 0.5; c += stars * smoothstep(0.02, 0.3, e) * step(0.9972, r) * smoothstep(0.42, 0.0, length(q)) * (0.45 + 0.55 * h3(g + 7.0)); }
         if (aurora > 0.0) { float a = atan(v.z, v.x), w = texture2D(tC, vec2(a * 0.42 + time * 0.0012, 0.31)).r, band = 0.24 + 0.3 * (w - 0.45) + 0.05 * sin(a * 3.0 + time * 0.05);
           float ray = texture2D(tC, vec2(a * 3.1 + time * 0.004, 0.7 + e * 0.05)).r, f = smoothstep(band - 0.015, band + 0.03, e) * exp(-(e - band) * 6.5) * (0.35 + 1.1 * ray);
@@ -74,7 +75,7 @@ export function buildSky(env, L, R, Q) {
   }
   const lastCam = new THREE.Vector3(), rel = new THREE.Vector3(); let first = true;
   const fallV = kind === 'rain' ? 9 : kind === 'snow' ? 1.6 : 0.4;
-  return { group, u,
+  return { group, u, fall,
     // returns the state of the air at the camera: fog range and colour
     update(cam, dt, time, fog, wind) {
       dome.position.copy(cam); u.time.value = time; u.camXZ.value.set(cam.x, cam.z);
