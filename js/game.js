@@ -31,6 +31,7 @@ export async function prepare(env, opts = {}, progress) {
 }
 export function begin(level = settings.level) {
   hush(); release(); G.level = G.used = level; G.result = null; G.clip = null; G.end = 0; G.legs = []; pend = null; acc = 0; lastWarn = lastCaut = '';
+  if (sim.spawn.kind === 'approach') sim.setSpawn({ kind: 'approach', dSpd: sim.P.kind === 'jet' && settings.autothrust && level !== 'expert' ? ((sim.P.gameFlap || sim.P.startFlap) < sim.P.landFlap ? -5 : -8) : 0 }); // on the speed autothrust holds, or the first thing it does is close the throttles
   sim.ctl.soft = true; sim.reset(); applyLevel(level); if (!settings.autothrust && ctl.at) ctl.at = false; if (level === 'expert') ctl.at = false;
   if (sim.A) sim.A.trim = sim.A.de; replay.start(); stage.clearSmoke(); sfx.reset(); G.phase = 'fly'; G.paused = false; stage.view.mode = 'fly'; stage.setView(settings.view === 'cockpit'); stage.view.init = stage.view.fresh = true; stage.view.dip = 1; stage.buildGates(); sfx.start(); sfx.boot(); on.started();
 }

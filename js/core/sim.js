@@ -136,11 +136,13 @@ function stepTurb(dt, h, V) { // first-order (Dryden-like) filters; low-altitude
   const L = clamp(Math.max(h, 4), 4, 300);
   for (let i = 0; i < 5; i++) { const k = Math.exp(-Math.max(V, 30) * dt / (i === 2 ? L * 0.5 : i > 2 ? 60 : L)); TS[i] = k * TS[i] + Math.sqrt(1 - k * k) * gauss(); }
 }
+let gustIn = 1;
 export function windAt(t, h) {
   const shear = clamp(Math.pow(Math.max(h, 0.5) / 10, 1 / 7), 0.55, 1.35); // 1/7 power law, reported wind at 10 m
   const sig = (0.35 + gustAmt * 0.3) * turb;
-  const mag = windSpd * shear + gustAmt * clamp(0.5 + 0.5 * TS[0], 0, 1) + TS[0] * sig * 0.4;
-  W.set(-Math.sin(windRel) * mag + TS[1] * sig * 0.6, TS[2] * sig * 0.5 * clamp(h / 30, 0.25, 1), Math.cos(windRel) * mag);
+  const k = gustIn = glide && spawn.kind === 'approach' ? clamp(t / 8, 0, 1) : 1; // an approach opens in steady wind, and the gusts build while the pilot takes over
+  const mag = windSpd * shear + gustAmt * clamp(0.5 + 0.5 * TS[0] * k, 0, 1) + TS[0] * k * sig * 0.4;
+  W.set(-Math.sin(windRel) * mag + TS[1] * k * sig * 0.6, TS[2] * k * sig * 0.5 * clamp(h / 30, 0.25, 1), Math.cos(windRel) * mag);
   return W;
 }
 
@@ -154,8 +156,13 @@ export function reset() {
   let fi, V, gam, psi, pos, gearDn = 1;
   if (spawn.kind === 'runway') { fi = P.toFlap; V = 0.5; gam = 0; psi = 0; pos = new THREE.Vector3(0, Math.max(...GEAR.map(g => -g.o.y - g.stroke * 0.45)), -60); }
   else if (spawn.kind === 'air') { fi = 0; V = (P.kind === 'prop' ? 100 : 210) / KT; gam = 0; psi = 0; gearDn = P.retract ? 0 : 1; V += (spawn.dSpd || 0) / KT; pos = new THREE.Vector3(spawn.x || 0, spawn.alt ?? (P.kind === 'prop' ? 450 : 760), spawn.dist ?? (P.kind === 'prop' ? 5000 : 11000)); }
-  else { fi = (glide && P.gameFlap) || P.startFlap; V = VAPP[fi] + (P.kind === 'prop' ? 5 : 8) / KT + (spawn.dSpd || 0) / KT; gam = -GS; psi = startP.psi; const rx = Math.cos(psi), rz = -Math.sin(psi), k = P.kind === 'prop' ? 0.35 : 1;
+  else { fi = (glide && P.gameFlap) || P.startFlap; V = VAPP[fi] + (P.kind === 'prop' ? 5 : 8) / KT + (spawn.dSpd || 0) / KT; gam = -GS; psi = startP.psi; const rx = Math.cos(psi), rz = -Math.sin(psi), k = glide ? 0 : P.kind === 'prop' ? 0.35 : 1; // the game starts exactly on the path
     pos = new THREE.Vector3(startP.x + rx * startDX * k, startP.y + startDY * k + mainH() + 0.5, startP.z + rz * startDX * k); }
+  const track = gam; // an approach starts established: nose already into the wind, so that the path over the ground is the centreline and the 3 degree slope
+  if (glide && spawn.kind === 'approach') {
+    resetTurb(); windAt(0, pos.y); const d = new THREE.Vector3(-Math.sin(psi) * Math.cos(gam), Math.sin(gam), -Math.cos(psi) * Math.cos(gam)), along = d.dot(W);
+    d.multiplyScalar(along + Math.sqrt(Math.max(0, V * V - W.lengthSq() + along * along))).sub(W); psi = Math.atan2(-d.x, -d.z); gam = Math.asin(clamp(d.y / V, -1, 1));
+  }
   const qd = 0.5 * RHO * V * V, fc = flapCoef(fi);
   let alpha = 0, T = 0, deTrim = 0;
   if (spawn.kind !== 'runway') {
@@ -178,7 +185,7 @@ export function reset() {
     pos, vel, q, w: V3(), t: 0,
     flap: fi, flapPos: fi, gear: gearDn, gearPos: gearDn, splArmed: P.spoilers, spl: 0, rev: 0,
     n1, de: deTrim, da: 0, dr: 0, ie: deTrim, steer: 0,
-    gamHold: gam, bankHold: 0, flareTh: null, flareT: 0, trim: deTrim, adot: 0, lastAlpha: alpha, spin: glide && spawn.kind !== 'runway' ? [0, 0, 0] : [1, 1, 1], comp: [0, 0, 0],
+    gamHold: track, bankHold: 0, flareTh: null, flareT: 0, trim: deTrim, adot: 0, lastAlpha: alpha, spin: glide && spawn.kind !== 'runway' ? [0, 0, 0] : [1, 1, 1], comp: [0, 0, 0],
     onGround: spawn.kind === 'runway', wow: [false, false, false], td: null, bounce: false, airAfter: 0, tail: false, crashed: '', done: false,
     calls: new Set(), abrakeCmd: 0, noseFirst: false, offRwy: false, alpha, beta: 0, Vias: V, shake: 0, stallW: false, retard: false, maxComp: 0, lastV: V, tdT: 0, abrake: false,
     landings: 0, airborne: spawn.kind !== 'runway', wheelV: [0, 0, 0], surf: [1, 1, 1], slab: [-1, -1, -1], jolt: 0, wowPrev: [false, false, false], flex: 0, flexV: 0, nzM: 1, head: [0, 0, 0, 0], rpm: rpm0, n1Cmd: n1, thrust: T, detHold: 0, atN1: n1
@@ -233,15 +240,24 @@ export function step(dt) {
     // speed mode: thrust needed = current thrust minus the measured deceleration plus a gentle speed correction,
     // turned into an N1 command through the engine model and limited between idle and climb thrust
     const tgt = a.flap >= P.landFlap ? VAPP[a.flap] : glide && a.flap >= P.landFlap - 2 ? VAPP[a.flap] + 3 / KT : Math.max(VAPP[a.flap], Math.min(165 / KT, FL[a.flap].vfe / KT - 12 / KT));
-    const gsp = a.vel.length(); a.accF = lerp(a.accF || 0, (gsp - (a.lastGs ?? gsp)) / dt, 0.01); a.lastGs = gsp; // inertial speed trend (gust-free)
+    const thrustNow = a.thrust, gsp = a.vel.length(); a.accF = lerp(a.accF || 0, (gsp - (a.lastGs ?? gsp)) / dt, 0.01); a.lastGs = gsp; // inertial speed trend (gust-free)
     a.vF = lerp(a.vF ?? u, u, 0.01); const err = clamp(tgt - a.vF, -8, 8); // pitot-like: forward airspeed, ~0.4 s smoothing
     const clN1 = leverToN1(P.detents.length ? P.detents[0][0] : 0.9, idle), Tlo = engThrust(idle, V), Thi = engThrust(clN1, V);
     a.Tint = clamp((a.Tint ?? a.thrust) + M * 0.05 * err * dt, Tlo, Thi); // anti-windup: integrator stays within what the engines can give
-    const Treq = a.Tint + M * (0.25 * err - 0.7 * a.accF);
-    a.atN1 = Math.max(idle, a.atN1 + clamp(clamp(thrustToN1(Treq, V), idle, clN1) - a.atN1, -4 * dt, 4 * dt));
+    let Treq = a.Tint + M * (0.25 * err - 0.7 * a.accF), rate = 4;
+    if (glide) { // the game's autothrust looks ahead: the thrust that would hold this speed right now, plus what it takes to be back on speed in about three seconds
+      const acc = (gsp - (a.gsP ?? gsp)) / dt, trend = (u - (a.uP ?? u)) / dt; a.gsP = gsp; a.uP = u;
+      a.accQ = lerp(a.accQ || 0, acc, dt / 0.15); a.trendF = lerp(a.trendF || 0, clamp(trend - acc, -6, 6), dt / 0.6); // the wind's share of the speed trend
+      a.Thold = lerp(a.Thold ?? thrustNow, thrustNow - M * a.accQ, dt / 0.35);
+      const e = tgt - u + clamp(-a.trendF * 1.2, -2.5, 2.5); a.errF = lerp(a.errF ?? e, e, dt / 0.3);
+      Treq = a.Thold + M * clamp(a.errF * 0.36, -0.8, 1.3); if (a.errF > -2) Treq = Math.max(Treq, a.Thold * 0.4); rate = 22;
+      if (h < 12 && a.errF < 5) Treq = Math.min(Treq, engThrust(a.atN1, V)); // in the flare the speed is meant to bleed off: no more power, unless it is really getting slow
+      // small excess speed never closes the throttles
+    }
+    a.atN1 = Math.max(idle, a.atN1 + clamp(clamp(thrustToN1(Treq, V), idle, clN1) - a.atN1, -rate * dt, rate * dt));
     ctl.lever = n1ToLever(a.atN1, idle);
     if (h < (P.id === 'b738' ? 6 : 3)) { ctl.lever = 0; a.atN1 = idle; } // 737 autothrottle retards itself; Airbus waits for "RETARD"
-  } else { a.atN1 = a.n1; a.Tint = a.thrust; }
+  } else { a.atN1 = a.n1; a.Tint = a.thrust; a.gsP = a.uP = a.errF = a.Thold = undefined; a.accQ = a.trendF = 0; }
   a.lastV = V;
   let thrust, gross = 0;
   if (prop) {
@@ -260,8 +276,8 @@ export function step(dt) {
     a.n1Cmd = cmd;
     // spool: acceleration limited by the fuel schedule (slow from low N1: ~6 s flight idle -> go-around thrust, ~5 s from approach idle,
     // ~7 s from ground idle; cf. the 8 s rule in 14 CFR 33.73), a deceleration limit, and first-order settling near the target
-    const acc = Math.min(15, 3 + 0.3 * (a.n1 - 20)), dec = 5 + 0.12 * a.n1;
-    a.n1 += clamp((cmd - a.n1) / 0.6, -dec, acc) * dt;
+    const brisk = glide ? 1.5 : 1, acc = Math.min(15, 3 + 0.3 * (a.n1 - 20)) * brisk, dec = 5 + 0.12 * a.n1; // the game's engines pick up sooner; they wind down as before
+    a.n1 += clamp((cmd - a.n1) / (glide && cmd > a.n1 ? 0.4 : 0.6), -dec, acc) * dt;
     gross = jetGross(a.n1);
     thrust = gross - jetRam(a.n1, V);
   }
@@ -365,7 +381,7 @@ export function step(dt) {
     a.stallT = alpha > fc.ac - 1.5 * D2R && !a.onGround ? (a.stallT || 0) + dt : 0; a.stallW = a.stallT > 0.35; // filtered like a real stall warning
     if (alpha > fc.ac) { Mb.z += noise(a.t * 9, 9) * 0.012 * qd * S * B; Mb.x += noise(a.t * 11, 10) * 0.03 * qd * S * CH; } // stall buffet
     const tq_ = turb * clamp(h / 40, 0.25, 1) * qd * S; // turbulence moments (as coefficients, so they scale with the airframe)
-    Mb.z += TS[3] * 0.0035 * tq_ * B; Mb.x += TS[4] * 0.005 * tq_ * CH;
+    Mb.z += TS[3] * gustIn * 0.0035 * tq_ * B; Mb.x += TS[4] * gustIn * 0.005 * tq_ * CH;
   }
   // thrust (forward, or reverse) with nose-up couple from underslung engines
   const tFwd = prop ? thrust : gross * (1 - a.rev) - gross * a.rev * 0.35 - jetRam(a.n1, V); // reverse: cascades turn ~35% of fan flow forward
