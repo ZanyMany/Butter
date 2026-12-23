@@ -70,6 +70,15 @@ export function quickFor(r, last) {
   const q = Object.assign(e, { turnDeg: 0, appStr: 'Straight in', key: '', no: 0 }); q.stars = rate(q); return q;
 }
 
+// The weather setting for quick approaches. The daily never uses it: everyone flies the same one.
+export function roughen(e, r, strength) {
+  if (strength !== 'rough' && strength !== 'extreme') return e; const jet = e.plane !== 'c172', max = strength === 'extreme', pick = (a, b) => a + Math.floor(r() * (b - a + 1));
+  const windKt = max ? (jet ? pick(30, 42) : pick(19, 25)) : jet ? pick(20, 28) : pick(13, 18), gustKt = max ? (jet ? pick(16, 24) : pick(9, 13)) : jet ? pick(9, 13) : pick(6, 8), cross = max ? (jet ? 28 : 14) : jet ? 21 : 11;
+  let windRelDeg = pick(-80, 80); while (windKt * Math.abs(Math.sin(windRelDeg * D2R)) > cross) windRelDeg -= Math.sign(windRelDeg);
+  const q = makeEnv({ airport: e.airport, plane: e.plane, time: e.time, wx: max ? 'storm' : 'squall', windRelDeg, windKt, gustKt, seed: e.seed }); if (!max) Object.assign(q.w, { storm: 1, gloom: 0.25 });
+  return Object.assign(q, { key: '', no: 0, stars: rate(q) });
+}
+
 // Difficulty, 1 to 5, from what actually makes a landing harder.
 export function rate(e) {
   const jet = e.plane !== 'c172';
@@ -84,6 +93,7 @@ export function briefing(e) {
   if (e.w.vis < 2000) out.push(`Visibility is ${e.w.vis} m. ${e.plane === 'c172' ? 'Follow the gates' : 'Trust the pink diamonds'} until the lights appear.`);
   else if (e.w.ceil && e.w.ceil < 230) out.push(`You break out of cloud at about ${Math.round(e.w.ceil * 3.28084 / 50) * 50} ft.`);
   if (e.xwKt >= (e.plane === 'c172' ? 6 : 9)) out.push(`${e.xwKt} kt of crosswind from the ${side}. Straighten the nose with rudder just before touchdown.`);
+  if (e.w.storm === 2) out.unshift('A severe storm. The wind surges and sinks without warning, and going around is no shame.');
   if (e.gustKt >= 7) out.push('Gusty. Expect the speed to move around, and make small corrections.');
   if (e.wet) out.push('The runway is wet, so there is less grip after touchdown.');
   if (e.hwKt <= -2) out.push('A slight tailwind will carry you further down the runway.');

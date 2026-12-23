@@ -91,7 +91,12 @@ export const sfx = {
     this.burst('lowpass', small ? 1300 : 900, 0.7, 0.07, k * 0.9, pan, t0); this.burst('bandpass', small ? 640 : 420, 1.1, small ? 0.13 : 0.24, k * 0.8, pan, t0 + 0.012);
   },
   rattle(k) { for (let i = 0, n = 3 + Math.round(k * 7); i < n; i++) this.burst('bandpass', 900 + Math.random() * 3200, 6, 0.03 + Math.random() * 0.05, k * 0.1 * Math.random(), Math.random() * 1.4 - 0.7, 0.03 + Math.random() * 0.4); }, // galley and trim after a firm one
-  thunder() { const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), far = Math.random(); s.buffer = this.brown; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(420 - far * 260, t); f.frequency.exponentialRampToValueAtTime(70, t + 5); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55 - far * 0.3, t + 0.12 + far * 0.5); for (let i = 1; i < 6; i++) g.gain.linearRampToValueAtTime((0.4 - far * 0.2) * Math.random() * (1 - i / 6) + 0.01, t + i * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + 5.6); s.connect(f).connect(g).connect(this.out2(Math.random() * 1.4 - 0.7)); s.start(t, Math.random() * 2); s.stop(t + 5.8); },
+  crash(k, water) { // the blow, metal tearing, then pieces coming down and scraping along
+    if (!this.ctx || !this.white) return; this.thump(70, 22, 1.1, k, 0); this.burst('lowpass', water ? 700 : 260, 0.6, 1.5, k, 0);
+    if (water) { this.burst('highpass', 1200, 0.5, 2.2, k * 0.5, 0, 0.05); return; } this.body(k, false, 0); for (let i = 0; i < 9; i++) this.burst('bandpass', 380 + Math.random() * 2100, 3 + Math.random() * 5, 0.12 + Math.random() * 0.4, k * 0.45 * Math.random(), Math.random() * 1.4 - 0.7, 0.05 + Math.random() * 1.3); for (let i = 0; i < 3; i++) this.squeal(260 + Math.random() * 420, 0.7 + Math.random() * 0.8, k * 0.1, Math.random() - 0.5, 0.4 + i * 0.6);
+    this.burst('lowpass', 520, 0.8, 3.4, k * 0.35, 0, 0.5);
+  },
+  thunder() { if (!this.ctx || !this.brown) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), far = Math.random(); s.buffer = this.brown; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(420 - far * 260, t); f.frequency.exponentialRampToValueAtTime(70, t + 5); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55 - far * 0.3, t + 0.12 + far * 0.5); for (let i = 1; i < 6; i++) g.gain.linearRampToValueAtTime((0.4 - far * 0.2) * Math.random() * (1 - i / 6) + 0.01, t + i * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + 5.6); s.connect(f).connect(g).connect(this.out2(Math.random() * 1.4 - 0.7)); s.start(t, Math.random() * 2); s.stop(t + 5.8); },
   pan(x) { return clamp(x / 4, -1, 1) * (stage.view.cockpit ? 0.35 : 0.7); },
   out2(pan) { const p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null; if (!p) return this.fx; p.pan.value = pan || 0; p.connect(this.fx); return p; },
   burst(type, f, q, dur, gain, pan, t0 = 0) { // filtered noise hit (tyre scrub, clicks, whooshes)
@@ -179,7 +184,7 @@ export const sfx = {
     aim(this.wind.f.frequency, (500 + v * 500) * (0.9 + 0.1 * gust), t, 0.3);
     k(this.windL, v * v * (cockpit ? 0.1 : 0.07) * gust * (jet ? 1 : 0.7), 0.25); aim(this.windL.f.frequency, 130 + v * 130, t, 0.3);
     const wet = W.rain || 0; k(this.rain, wet * (0.012 + 0.018 * Math.min(1.4, v)) * (cockpit ? 1 : 0.6), 0.4); k(this.drops, wet * (cockpit ? 0.09 + 0.1 * Math.min(1.4, v) : 0.03), 0.4); aim(this.drops.f.frequency, cockpit ? 5200 : 2600, t, 0.3);
-    if (live && W.gusty && wet > 1) { if (!this.bolt) this.bolt = t + 6 + Math.random() * 14; else if (t > this.bolt) { this.thunder(); this.bolt = t + 14 + Math.random() * 26; } }
+    if (live && W.gusty && wet > 1 && !W.storm) { if (!this.bolt) this.bolt = t + 6 + Math.random() * 14; else if (t > this.bolt) { this.thunder(); this.bolt = t + 14 + Math.random() * 26; } }
     k(this.whine, jet && t > (this.engHold || 0) ? (cockpit ? 0.02 : 0.04) * (0.25 + 0.9 * n + chg * 1.1) : 0, 0.3); aim(this.whine.o.frequency, 500 + 2300 * a.n1 / 100, t, 0.2); aim(this.whine.f.frequency, 500 + 2300 * a.n1 / 100, t, 0.2);
     if (live) { // the systems finish their travel with a knock you can hear
       if (this.gearWas !== null && a.gearPos !== this.gearWas && (a.gearPos === 0 || a.gearPos === 1)) for (const [d, p] of [[0, -0.4], [0.13, 0.4], [0.32, 0]]) { this.thump(92, 48, 0.12, 0.3, p, d); this.burst('bandpass', 1400, 2, 0.05, 0.12, p, d); }

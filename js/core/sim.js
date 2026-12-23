@@ -136,12 +136,20 @@ function stepTurb(dt, h, V) { // first-order (Dryden-like) filters; low-altitude
   const L = clamp(Math.max(h, 4), 4, 300);
   for (let i = 0; i < 5; i++) { const k = Math.exp(-Math.max(V, 30) * dt / (i === 2 ? L * 0.5 : i > 2 ? 60 : L)); TS[i] = k * TS[i] + Math.sqrt(1 - k * k) * gauss(); }
 }
+// A squall line: surges that arrive over a few seconds and let go again, the wind veering as they pass, and sinking air underneath.
+function squall(t, h, k, shear, sig, s) {
+  const wave = (f, i) => Math.sin(t * f + ph[i]), surge = Math.max(0, wave(0.46, 0) * 0.6 + wave(0.27, 1) * 0.6) ** 2, veer = s * 0.3 * (wave(0.33, 2) * 0.6 + wave(0.19, 3) * 0.4) * k, near = clamp(h / 45, 0, 1);
+  const mag = windSpd * shear + gustAmt * clamp(0.35 + 0.35 * TS[0] * k, 0, 1) + surge * s * 6 * k + TS[0] * k * sig * 0.25, a = windRel + veer;
+  W.set(-Math.sin(a) * mag + TS[1] * k * sig * 0.35, (TS[2] * sig * 0.3 * clamp(h / 30, 0.2, 1) - Math.max(0, wave(0.38, 4)) ** 3 * s * 3.4 * near) * k, Math.cos(a) * mag);
+  return W;
+}
 let gustIn = 1;
 export function windAt(t, h) {
   const shear = clamp(Math.pow(Math.max(h, 0.5) / 10, 1 / 7), 0.55, 1.35); // 1/7 power law, reported wind at 10 m
   const sig = (0.35 + gustAmt * 0.3) * turb;
   const k = gustIn = glide && spawn.kind === 'approach' ? clamp(t / 8, 0, 1) : 1; // an approach opens in steady wind, and the gusts build while the pilot takes over
   const mag = windSpd * shear + gustAmt * clamp(0.5 + 0.5 * TS[0] * k, 0, 1) + TS[0] * k * sig * 0.4;
+  if (glide && env.w && env.w.storm) return squall(t, h, k, shear, sig, env.w.storm === 2 ? 1 : 0.45);
   W.set(-Math.sin(windRel) * mag + TS[1] * k * sig * 0.6, TS[2] * k * sig * 0.5 * clamp(h / 30, 0.25, 1), Math.cos(windRel) * mag);
   return W;
 }
@@ -200,6 +208,14 @@ export function reset() {
 
 // ================= physics step =================
 export let warnText = '', cautText = '';
+// The Cessna has no yaw damper, so a pilot's feet do that work: they cancel the yaw from the ailerons and the engine, stop the tail
+// from wagging, and let the nose follow a gust slowly. The pedals add a steady sideslip on top.
+function feet(a, dt, ped, rR, pR, rc, beta, hV0, qdS) {
+  const want = -ped * 11 * D2R, k = ctl.raw ? 0.45 : 1; a.betaS = lerp(a.betaS ?? beta, beta, dt / 1.6);
+  const torque = Math.max(0, a.thrust) * (0.035 + 0.03 * clamp(a.alpha, 0, 0.3)) / (qdS * B);
+  const need = IY * ((rc + (a.betaS - want) * 1.1 + (beta - a.betaS) * 0.25) - rR) * 2.6 / (qdS * B) - CNB * beta - (CNP * pR + CNR * rR) * B * hV0 - CNDA * a.da + torque;
+  return clamp(need / CNDR * k + (1 - k) * ped * DRMAX, -DRMAX, DRMAX);
+}
 export function step(dt) {
   const a = A; a.t += dt;
   const q = a.q;
@@ -287,15 +303,17 @@ export function step(dt) {
   const qdS = Math.max(qd, 300) * S, hV0 = 1 / (2 * Math.max(V, 20));
   const ra = h * FT;
   const guard = glide && ctl.hold && !ctl.raw && ra < 90, room = guard ? clamp((tailTh - 0.9 * D2R - att.th - a.thdot * 0.7) / (3 * D2R), 0, 1) : 1;
-  const settle = clamp((-a.vel.y - Math.min(2.4, 0.35 + h * 0.24)) / 0.6, 0, 1); // how much of a pull is still wanted: it eases as the sink nears a gentle glide, slower the closer the wheels are
-  const law = ctl.law === 'fbw' ? 'fbw' : P.law;
+  a.vyA = lerp(a.vyA || 0, (a.vel.y - (a.vyP ?? a.vel.y)) / dt, dt / 0.12); a.vyP = a.vel.y;
+  const slack = -(a.vel.y + clamp(a.vyA, -3, 3) * 0.45) - Math.min(2.6, 0.6 + h * 0.31), settle = clamp(slack / 0.6, 0, 1), ease = clamp(slack * 1.6, -2.2, 0) * D2R; // ease: once the sink is slower than that, the nose comes down a little, so the aircraft keeps settling instead of floating along the runway
+  // settle: // how much of a pull is still wanted: it eases as the sink nears a gentle glide, slower the closer the wheels are
+  const law = ctl.law === 'fbw' ? 'fbw' : P.law, light = glide && prop && ctl.hold; // light: the Cessna in the game, whose small inertia needs a quicker hand and foot than an airliner
   if (!a.onGround && law === 'fbw') {
     // Assisted: Airbus-style normal law (dynamic inversion): stick = roll rate / pitch rate, neutral holds bank and flight path
     let pCmd;
     if (Math.abs(sx) > 0.03) { pCmd = sx * 22 * D2R; a.bankHold = att.phi + pR * (ctl.soft ? 0.2 : 0.5); }
     else { a.bankHold = clamp(a.bankHold, -33 * D2R, 33 * D2R); if (Math.abs(a.bankHold) < 1.5 * D2R) a.bankHold *= 1 - dt; pCmd = clamp((a.bankHold - att.phi) * 1.5, -8 * D2R, 8 * D2R); }
     if (Math.abs(att.phi) > 67 * D2R) pCmd = -Math.sign(att.phi) * 12 * D2R;
-    const ClNeed = IZ * (pCmd - pR) * 3 / (qdS * B) - (CLP * pR + CLR * rR) * B * hV0 - CLB * beta - CLDR * a.dr;
+    const ClNeed = IZ * (pCmd - pR) * (light ? 8 : 3) / (qdS * B) - (CLP * pR + CLR * rR) * B * hV0 - CLB * beta - CLDR * a.dr + (light ? (a.propQ || 0) * 0.9 / (qdS * B) : 0);
     a.da = clamp(ClNeed / CLDA, -DAMAX, DAMAX);
     const gam = Math.asin(clamp(a.vel.y / Math.max(1, a.vel.length()), -1, 1));
     const turnFF = (G / V) * Math.tan(att.phi) * Math.sin(att.phi);
@@ -311,7 +329,7 @@ export function step(dt) {
       if (Math.abs(sy) > 0.03) { qCmd = sy * 5 * D2R + turnFF; a.gamHold = gam + (ctl.soft ? clamp((fc.cl0 + CLA * alpha + CLDE * a.de - M * G / (qdS * Math.cos(att.phi))) / CLA, -0.05, 0.05) * 0.9 : 0); } // soft: hold the path the nose is already taking us to, so the nose does not drop back when the stick is let go
       else qCmd = clamp((a.gamHold - gam) * 1.0, -3 * D2R, 3 * D2R) + turnFF;
     }
-    if (guard) qCmd = Math.min(qCmd, Math.max(-1.5 * D2R, (tailTh - 1.6 * D2R - att.th) * 1.1)); if (guard && ctl.lever < 0.3 && settle < 1 && qCmd > 0) qCmd = Math.min(qCmd * settle, a.vel.y > 0.2 ? -a.vel.y * 1.2 * D2R : 9); // at idle, a pull stops the descent but does not climb away again // near the runway the nose comes up more and more slowly as the tail runs out of room
+    if (guard) qCmd = Math.min(qCmd, Math.max(-1.5 * D2R, (tailTh - 1.6 * D2R - att.th) * 1.1)); if (guard && ctl.lever < 0.3 && settle < 1 && qCmd > 0) qCmd = slack < 0 ? Math.min(qCmd, ease) : qCmd * settle; // at idle, a pull stops the descent but does not climb away again // near the runway the nose comes up more and more slowly as the tail runs out of room
     const aProt = fc.ac - 2.5 * D2R;
     if (alpha > aProt && qCmd > 0) qCmd = Math.min(qCmd, (aProt - alpha) * 3);
     if (att.th > 28 * D2R) qCmd = Math.min(qCmd, 0);
@@ -323,8 +341,9 @@ export function step(dt) {
     } else a.de = clamp((IX * (qCmd - qR) * 2.5 / (qdS * CH) - CmRest) / CMDE, -DEMAX, DEMAX);
     a.trim = a.de;
     const rc = G * Math.tan(att.phi) / V, betaCmd = -ped * 8 * D2R;
+    if (light) a.dr = feet(a, dt, ped, rR, pR, rc, beta, hV0, qdS); else {
     const CnNeed = IY * ((rc + (beta - betaCmd) * 1.5) - rR) * 2 / (qdS * B) - CNB * beta - (CNP * pR + CNR * rR) * B * hV0 - CNDA * a.da;
-    a.dr = clamp(CnNeed / CNDR, -DRMAX, DRMAX);
+    a.dr = clamp(CnNeed / CNDR, -DRMAX, DRMAX); }
   } else if (!a.onGround) {
     // Realistic: stick moves the surfaces directly. Trim slowly follows to hold attitude when the stick is centred
     // (frozen below 50 ft, so the flare is yours). Yaw damper with turn coordination, limited to +/-6 deg of rudder.
@@ -334,24 +353,34 @@ export function step(dt) {
       const need = -(CM0 + fc.cm + CMA * alpha + Math.max(0, thrust) * (1 - a.rev) * TARM / (qdS * CH) - 0.11 / (1 + (16 * Math.max(0.3, h + 3.3) / B) ** 2)) / (CMDE * (prop ? 1 + 0.35 * clamp(a.thrust / P.PROP_T0, 0, 1) : 1));
       a.trim = clamp(a.trim + clamp((need - a.trim) * 5, -0.35, 0.35) * dt, -DEMAX, DEMAX);
       const free = Math.abs(sy) < 0.05; if (!free || a.nearTh == null) a.nearTh = att.th + (free ? 0 : a.thdot * 0.25);
-      let q = free ? clamp((a.nearTh - att.th) * 1.2, -2 * D2R, 2 * D2R) : 9; if (guard) { q = Math.min(q, (tailTh - 1.6 * D2R - att.th) * 1.1 + (free ? 0 : 0.8 * D2R)); if (ctl.lever < 0.3 && a.vel.y > 0.2) q = Math.min(q, -a.vel.y * 1.2 * D2R); else if (!free && ctl.lever < 0.3 && settle < 1) q = Math.min(q, settle * 4 * D2R); }
-      if (free || q < qR) hold = clamp(IX * (q - qR) * 1.8 / (qdS * CH * CMDE), -0.3 * DEMAX, 0.3 * DEMAX);
+      let q = free ? clamp((a.nearTh - att.th) * 1.2, -2 * D2R, 2 * D2R) : 9; if (guard) { q = Math.min(q, (tailTh - 1.6 * D2R - att.th) * 1.1 + (free ? 0 : 0.8 * D2R)); if (ctl.lever < 0.3 && slack < 0 && (!free || a.vel.y > 0.2)) q = Math.min(q, ease); else if (!free && ctl.lever < 0.3 && settle < 1) q = Math.min(q, settle * 4 * D2R); }
+      const least = Math.min(q, clamp(sy, 0, 1) * 5 * D2R * (ctl.lever < 0.3 ? settle : 1)); if (!free && sy > 0 && slack > 0 && qR < least) q = least; // a pull always raises the nose, even while the thrust coming off is lowering it
+      if (free || q < qR || q === least) hold = clamp(IX * (q - qR) * 1.8 / (qdS * CH * CMDE), -0.3 * DEMAX, 0.3 * DEMAX);
     } else { a.nearTh = null; if (Math.abs(sy) < 0.05 && ra > 50) a.trim = clamp(a.trim + clamp(-a.thdot * 1.5, -1.2 * D2R, 1.2 * D2R) * dt, -DEMAX, DEMAX); }
     const up = near && !ctl.raw && ctl.lever < 0.3 && settle < 1 ? room * settle : room;
     a.de = clamp(a.trim + hold + (es > 0 ? es * up : es) * DEMAX * (prop ? near ? 0.35 : 0.85 : near ? 0.5 : 0.55), -DEMAX, DEMAX);
     a.da = clamp(sx, -1, 1) * DAMAX;
     if (ctl.hold) { // hands off: a light, limited trim keeps the bank where the pilot left it. Gusts still push it around.
       if (Math.abs(sx) > 0.03) a.bankHold = att.phi + pR * 0.2;
-      else a.da = clamp((IZ * (clamp((a.bankHold - att.phi) * 1.2, -8 * D2R, 8 * D2R) - pR) * 2.5 / (qdS * B) - (CLP * pR + CLR * rR) * B * hV0 - CLB * beta - CLDR * a.dr) / CLDA, -0.4 * DAMAX, 0.4 * DAMAX);
+      else a.da = clamp((IZ * (clamp((a.bankHold - att.phi) * 1.2, -8 * D2R, 8 * D2R) - pR) * (light ? 6 : 2.5) / (qdS * B) - (CLP * pR + CLR * rR) * B * hV0 - CLB * beta - CLDR * a.dr) / CLDA, -0.4 * DAMAX, 0.4 * DAMAX);
     }
     const rc = G * Math.tan(att.phi) / V;
+    if (light) { a.dr = feet(a, dt, ped, rR, pR, rc, beta, hV0, qdS); a.da = clamp(a.da + (ctl.raw ? 0 : (a.propQ || 0) * 0.9 / (qdS * B * CLDA)), -DAMAX, DAMAX); } else {
     const yd = P.yawDamper ? clamp((-(rR - rc) * 2.2 + beta * 1.4) * clamp(3175 / qd, 0.4, 3), -10 * D2R, 10 * D2R) : 0;
-    a.dr = clamp(ped * DRMAX * 0.6 + yd * (1 - Math.abs(ped) * 0.7), -DRMAX, DRMAX);
+    a.dr = clamp(ped * DRMAX * 0.6 + yd * (1 - Math.abs(ped) * 0.7), -DRMAX, DRMAX); }
   } else {
     a.da = clamp(sx, -1, 1) * DAMAX;
+    if (glide && ctl.hold && Math.abs(sx) < 0.6) a.da = clamp(a.da - (att.phi * 5 + pR * 2.2) * DAMAX * (ctl.raw ? 0.6 : 1) * (1 - Math.abs(sx) / 0.6), -DAMAX, DAMAX); // into-wind aileron keeps the wings level on the runway
     a.de = clamp(a.trim * 0.3 * (guard ? room : 1) + (sy > 0 ? sy * room : sy) * DEMAX * 0.8, -DEMAX, DEMAX);
     a.dr = ped * DRMAX;
+    if (glide && ctl.hold && a.td && !a.wow[0] && ctl.lever < 0.3) { // rolling on the main wheels: the nose is flown down, not dropped. A pull holds it off for as long as the tail has the airflow to do it
+      const d = Math.max(0, att.th / D2R), down = Math.min(2.6, 0.7 + 0.45 * d), grip = clamp((V / VAPP[P.landFlap] - 0.74) / 0.12, 0, 1), want = (sy > 0.03 ? -down * (1 - Math.min(1, sy * 1.25) * 0.9 * grip) : -down + Math.min(0, sy) * 3) * D2R; // grip: as the speed goes, even a full pull lets the nose down while the tail can still do it gently
+      a.qdF = lerp(a.qdF || 0, (qR - (a.qP ?? qR)) / dt, dt / 0.06); a.qP = qR;
+      a.deN = clamp((a.deN ?? a.deAir ?? 0) + IX * ((want - qR) * 4 - a.qdF) / (qdS * CH * CMDE) * dt / 0.1, -DEMAX, DEMAX * 1.5); // the stabiliser helps, so it reaches past the elevator alone
+      a.de = a.deN;
+    } else a.deN = a.qP = undefined;
   }
+  if (!a.onGround) a.deAir = a.de;
 
   // ---- aerodynamics ----
   const F = tv[3].set(0, 0, 0), Mb = tv[4].set(0, 0, 0); // body frame
@@ -364,9 +393,9 @@ export function step(dt) {
     if (alpha <= ac) CL = fc.cl0 + CLA * alpha;
     else { const clmax = fc.cl0 + CLA * ac; CL = clmax - Math.min(1, (alpha - ac) / (6 * D2R)) * clmax * 0.38; }
     if (alpha < -10 * D2R) CL = fc.cl0 + CLA * -10 * D2R;
-    CL += CLQ * qh + CLDE * a.de + 0.37 * gef; if (glide && ctl.hold && !a.onGround && sy > 0 && ra < 60) CL += 0.3 * sy * room * clamp((60 - ra) / 20, 0, 1) * (ctl.lever < 0.3 ? settle : 1); // the wing takes hold with the pull, instead of first losing lift to the elevator
+    CL += CLQ * qh + CLDE * a.de + (glide ? 0.2 : 0.37) * gef; if (glide && ctl.hold && !a.onGround && sy > 0 && ra < 60) CL += 0.14 * sy * room * clamp((60 - ra) / 20, 0, 1) * settle; // the wing takes hold with the pull, instead of first losing lift to the elevator
     CL -= a.spl * Math.max(0, CL) * 0.6;
-    const CD = CD0 + fc.cd + CDG * a.gearPos + KIND * CL * CL * gphi + a.spl * 0.07 + Math.abs(beta) * 0.25 + (glide && ctl.hold && !a.onGround && ra < 50 && ctl.lever < 0.12 && P.kind === 'jet' ? 0.035 * clamp((50 - ra) / 20, 0, 1) : 0); // idle in the flare: the speed comes off, so the aircraft settles instead of hanging
+    const CD = CD0 + fc.cd + CDG * a.gearPos + KIND * CL * CL * gphi + a.spl * 0.07 + Math.abs(beta) * 0.25 + (glide && ctl.hold && !a.onGround && ra < 50 && ctl.lever < 0.12 && P.kind === 'jet' ? 0.05 * clamp((50 - ra) / 20, 0, 1) : 0); // idle in the flare: the speed comes off, so the aircraft settles instead of hanging
     const CY = CYB * beta + CYDR * a.dr;
     const vh = tv[5].copy(vb).divideScalar(V);
     const liftDir = tv[6].set(1, 0, 0).cross(vh).normalize();
@@ -380,7 +409,7 @@ export function step(dt) {
     Mb.y += -Cn * qd * S * B;
     a.stallT = alpha > fc.ac - 1.5 * D2R && !a.onGround ? (a.stallT || 0) + dt : 0; a.stallW = a.stallT > 0.35; // filtered like a real stall warning
     if (alpha > fc.ac) { Mb.z += noise(a.t * 9, 9) * 0.012 * qd * S * B; Mb.x += noise(a.t * 11, 10) * 0.03 * qd * S * CH; } // stall buffet
-    const tq_ = turb * clamp(h / 40, 0.25, 1) * qd * S; // turbulence moments (as coefficients, so they scale with the airframe)
+    const tq_ = (light ? 0.7 : 1) * turb * clamp(h / 40, 0.25, 1) * qd * S; // turbulence moments (as coefficients, so they scale with the airframe)
     Mb.z += TS[3] * gustIn * 0.0035 * tq_ * B; Mb.x += TS[4] * gustIn * 0.005 * tq_ * CH;
   }
   // thrust (forward, or reverse) with nose-up couple from underslung engines
@@ -422,7 +451,7 @@ export function step(dt) {
     if (g.nose && !a.td && a.airborne) a.noseFirst = true;
     const vf = vp.x * fx + vp.z * fz, vl = vp.x * -fz + vp.z * fx; // lateral axis = right
     const mu = paved ? (env.wet ? 0.5 : 0.8) : 0.45; // wet concrete gives up about a third of its grip
-    const Flat = -clamp(vl / 0.35, -1, 1) * mu * Fy;
+    const Flat = -clamp(vl / (glide ? Math.max(0.35, Math.abs(vf) * 0.2) : 0.35), -1, 1) * mu * Fy; // in the game a tyre's side grip builds with its slip angle, so touching down with some crab left tugs the nose straight instead of tripping the aircraft
     let brakeF = 0;
     if (!g.nose) brakeF = (ctl.brake || a.abrakeCmd || 0) * (env.wet && paved ? 0.3 : 0.45) * Fy;
     const spinDrag = (1 - a.spin[i]) * 0.55 * Fy; a.spin[i] = Math.min(1, a.spin[i] + dt / 0.09); // wheel spin-up drag at touchdown
@@ -464,7 +493,7 @@ export function step(dt) {
   if (a.td) { if (!a.onGround) a.airAfter += dt; else a.airAfter = 0; }
   if (!a.airborne) { if (!a.onGround && !a.wow[0] && h > 3) { a.airT = (a.airT || 0) + dt; if (a.airT > 1) { a.airborne = true; if (mode === 'free') { a.td = null; a.bounce = a.tail = a.noseFirst = false; for (const g of gates) g.passed = g.hit = false; a.maxComp = 0; a.calls.clear(); a.retard = false; a.spl = 0; a.abrake = false; a.abrakeCmd = 0; } } } else a.airT = 0; }
   // ground spoilers + autobrake
-  if (a.onGround && a.splArmed && ctl.lever <= 0.02 && a.td) { a.spl = Math.min(1, a.spl + dt * 2); a.abrake = true; }
+  if (a.onGround && a.splArmed && ctl.lever <= 0.02 && a.td) { a.spl = Math.min(1, a.spl + dt * 2); a.abrake = !glide || a.wow[0] || a.abrake || a.t - a.tdT > 4; } // the brakes wait for the nose wheel
   else if (!a.onGround) a.spl = Math.max(0, a.spl - dt * 2);
   if (a.onGround && a.abrake && ctl.lever > 0.15) { a.abrake = false; a.abrakeCmd = 0; } // touch and go: thrust up releases the brakes and stows the spoilers
   if (a.onGround && !a.abrake && a.spl > 0) a.spl = Math.max(0, a.spl - dt * 2);
@@ -487,7 +516,7 @@ export function step(dt) {
   a.decel = (prevGs - Math.hypot(a.vel.x, a.vel.z)) / dt;
 
   // ---- events ----
-  if (a.crashed && !a.done) { a.vel.multiplyScalar(0); a.w.set(0, 0, 0); finish(); return; }
+  if (a.crashed && !a.done) { a.hitV = a.vel.clone(); a.vel.multiplyScalar(0); a.w.set(0, 0, 0); finish(); return; }
   if (!a.td) {
     if (a.vel.y > 2 && a.calls.size) { for (const c of a.calls) if (c === 'ret' ? ra > 80 : ra > c + 60) a.calls.delete(c); a.retard = a.calls.has('ret'); } // going around: arm the callouts again
     for (const c of [1000, 500, 400, 300, 200, 100, 50, 40, 30, 20, 10]) if (a.airborne && a.vel.y < 0 && ra < c && ra > c - 40 && !a.calls.has(c) && a.pos.z < 4000 && a.pos.z > -RL) { a.calls.add(c); emit('callout', c); }

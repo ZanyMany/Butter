@@ -14,10 +14,12 @@ python3 -m http.server 8000
 It works as it is on GitHub Pages.
 
 - **Quick approaches.** Straight in, about a minute each. Land, then go straight to the next one.
-- **Today's challenge.** One approach a day that is the same for everyone. Seven fictional airports, six times of day, ten kinds of weather. The draw depends only on your local calendar date.
+- **Today's challenge.** One approach a day that is the same for everyone. Seven fictional airports, six times of day, many kinds of weather. The draw depends only on your local calendar date.
 - **Flight school.** In Settings. Six short steps, ending in a landing.
 - **Free flight.** Any aircraft, airport, weather, wind and time. Start on final, downwind, on the runway or at a height and distance you choose. Touch-and-goes are scored one by one.
 - **Three flying modes.** Assisted (steadier controls and a marked landing zone, with optional hints), Realistic, and Expert (no gates, path marker or autothrust). Wind and weather are identical in all three. Assisted results are labelled and never replace an unassisted best.
+- **Storms.** Settings, Weather makes quick approaches Normal, Rough or Extreme. Custom flights have a Severe storm. The daily is never affected.
+- **Crashes.** The aircraft breaks up, live and in the replay. A tap skips to the result.
 - **Results.** A replay, what went well, what to change, a share card, a text version and a short video clip.
 - **Statistics.** Streaks, score history, calendar and distribution, stored in your browser. Save a backup to move them.
 

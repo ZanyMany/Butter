@@ -6,6 +6,7 @@ import { buildModels, showModel, setSky, plane, parts, FLEXT, LIGHTRES, MODELS }
 import { buildScenery } from './scenery.js';
 import { buildDeck } from './deck.js';
 
+import * as wreck from './wreck.js';
 export const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0x0a0e16, 100, 20000);
 export const camera = new THREE.PerspectiveCamera(56, 1, 0.3, 40000); scene.add(camera);
 export let renderer, deck, world = null, canvas;
@@ -27,13 +28,14 @@ function makePost() {
   const gl2 = renderer.capabilities.isWebGL2, ms = gl2 && THREE.WebGLMultisampleRenderTarget, hdr = gl2 && renderer.extensions.get('EXT_color_buffer_float') ? { type: THREE.HalfFloatType } : {};
   const film = ms ? new THREE.WebGLMultisampleRenderTarget(4, 4, Object.assign({ depthBuffer: true }, hdr)) : new THREE.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: true }, hdr)); if (ms) film.samples = 4;
   const retro = new THREE.WebGLRenderTarget(4, 4, Object.assign({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true }, hdr));
-  const mat = new THREE.ShaderMaterial({ uniforms: { tD: { value: null }, res: { value: new THREE.Vector2(4, 4) }, lv: { value: 160 }, grain: { value: 0.012 }, time: { value: 0 }, dip: { value: 1 } }, depthTest: false, depthWrite: false,
+  const mat = new THREE.ShaderMaterial({ uniforms: { tD: { value: null }, res: { value: new THREE.Vector2(4, 4) }, lv: { value: 160 }, grain: { value: 0.012 }, time: { value: 0 }, dip: { value: 1 }, flash: { value: 0 } }, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tD; uniform vec2 res; uniform float lv, grain, time, dip; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tD; uniform vec2 res; uniform float lv, grain, time, dip, flash; varying vec2 vUv;
       float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
         vec2 px = floor(vUv * res); vec3 c = texture2D(tD, (px + 0.5) / res).rgb;
+        c += flash * (0.18 + c * 1.3) * vec3(0.85, 0.93, 1.1);
         c = mix(c, 0.78 + 0.22 * (1.0 - exp(-(c - 0.78) / 0.22)), step(0.78, c)); // soft highlight shoulder
         c = mix(c, c * vec3(1.03, 1.0, 0.95), 0.5); c = c * 1.03 - 0.012; c = c + 0.03 * (1.0 - c) * (1.0 - c);
         float d = b2(0.5 * px) * 0.25 + b2(px) - 0.5; c = floor(c * lv + 0.5 + d) / lv; c += (hash(px + fract(time) * 91.0) - 0.5) * grain;
@@ -177,24 +179,45 @@ export function replayShot(a, s, td, cam = 'auto') {
 }
 export let shake = true; export const setShake = v => { shake = v; };
 
+// ---- lightning: a forked bolt out ahead, one soft flash of the whole scene, and thunder after the time sound takes to arrive
+let bolt = null, boltAt = 0, boltT = 9, boltHold = false; export const onBolt = { fn: null }; const calm = matchMedia('(prefers-reduced-motion:reduce)');
+function lightning(dt, live) {
+  const w = world && world.env.w, pf = post.mat.uniforms.flash; if (!w || !w.storm || !live) { pf.value = 0; if (bolt) bolt.visible = false; boltT = 9; return; }
+  if (!bolt) { bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xf2f6ff, transparent: true, fog: false, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); bolt.frustumCulled = false; bolt.renderOrder = 3; scene.add(bolt); }
+  if (!boltHold || boltAt <= 0) boltT += dt; if ((boltAt -= dt) <= 0) { 
+    boltAt = (w.storm === 2 ? 3.5 : 9) + Math.random() * (w.storm === 2 ? 7 : 14); boltT = 0; const near = 900 + Math.random() * 2600, yaw = Math.atan2(-(camera.matrixWorld.elements[8]), -(camera.matrixWorld.elements[10])) + (Math.random() - 0.5) * 1.5, X = camera.position.x + Math.sin(yaw) * near, Z = camera.position.z + Math.cos(yaw) * near, sx = Math.cos(yaw), sz = -Math.sin(yaw), P = [];
+    const arm = (x, y, end, wd, n) => { for (let i = 0; i < n; i++) { const x2 = x + (Math.random() - 0.5) * 95, y2 = y + (end - y) / (n - i), q = [[x - wd, y], [x + wd, y], [x2 + wd * 0.9, y2], [x2 - wd * 0.9, y2]].map(([a, b]) => [X + sx * a, b, Z + sz * a]); P.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]); if (n > 9 && Math.random() < 0.3) arm(x2, y2, y2 * 0.45, wd * 0.45, 5); x = x2; y = y2; wd *= 0.97; } };
+    arm(0, (w.ceil || 300) * 1.4 + 480, 0, near * 0.0016, 16); bolt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); if (onBolt.fn) onBolt.fn(near / 340);
+  }
+  const k = boltT < 0.06 ? 1 : Math.max(0, 1 - (boltT - 0.06) / 0.42) ** 2; bolt.visible = k > 0.02; bolt.material.opacity = k; pf.value = calm.matches ? 0 : k * 0.55;
+}
+export const boltNow = hold => { boltAt = 0; boltHold = !!hold; }; // for checks: strike now, and keep it lit
+// the wreck is a function of the time since the crash, so the live view and the replay show the same break-up
+export const crashScene = hit => { wreck.set(scene, hit); }, wrecked = () => wreck.ready();
+function wreckShot(psi, s) {
+  const P = sim.P, c = wreck.centre(), e = 1 - Math.exp(-s * 0.55), q = psi + 1.15 * e, R = P.chase[0] * (portrait() ? 1.5 : 1.06) * (1 + 0.12 * e), y = P.chase[1] * lerp(0.9, 0.62, e);
+  lookFrom(c.x + Math.sin(q) * R, c.y + y, c.z + Math.cos(q) * R, c.x, c.y + (portrait() ? -2 : 0.5), c.z); setFov(portrait() ? 62 : 52, 0); view.init = true;
+}
 export function render(a, dt, t, o = {}) {
-  const att = pose(a, dt, t); updateGuides(a, dt, t); const cp = view.mode === 'fly' && view.cockpit;
-  if (view.mode === 'fly') (cp ? cockpit : chase)(a, att, dt); else if (view.mode === 'attract') attract(a, t); else if (view.mode === 'brief') brief(a, t); else if (view.mode === 'replay') { replayShot(a, o.s, o.td, view.centre ? view.cam : 'auto'); if (!view.centre) { const v = Math.tan(camera.fov * D2R / 2); portrait() ? camera.rotateX(-Math.atan(0.52 * v)) : camera.rotateY(Math.atan(0.42 * v * W / H)); } } // keep the aircraft clear of the result panel
+  const broken = o.wreck >= 0 && wreck.show(o.wreck); if (!broken) wreck.hide();
+  const att = pose(a, dt, t); updateGuides(a, dt, t); const cp = !broken && view.mode === 'fly' && view.cockpit;
+  if (broken) { wreckShot(att.psi, o.wreck); if (view.mode === 'replay' && !view.centre) { const v = Math.tan(camera.fov * D2R / 2); portrait() ? camera.rotateX(-Math.atan(0.52 * v)) : camera.rotateY(Math.atan(0.42 * v * W / H)); } } else if (view.mode === 'fly') (cp ? cockpit : chase)(a, att, dt); else if (view.mode === 'attract') attract(a, t); else if (view.mode === 'brief') brief(a, t); else if (view.mode === 'replay') { replayShot(a, o.s, o.td, view.centre ? view.cam : 'auto'); if (!view.centre) { const v = Math.tan(camera.fov * D2R / 2); portrait() ? camera.rotateX(-Math.atan(0.52 * v)) : camera.rotateY(Math.atan(0.42 * v * W / H)); } } // keep the aircraft clear of the result panel
   // from the seat only the wings and tail are drawn: they show in the rear windows
   setNear(cp && Math.abs(lookX) + Math.abs(lookY) > 0.12 ? 0.1 : 0.3);
-  view.fresh = false; if (cp) seatDeck(a); plane.visible = view.mode !== 'brief' && !(cp && sim.P.kind === 'prop'); showBody(!cp);
+  view.fresh = false; if (cp) seatDeck(a); plane.visible = !broken && view.mode !== 'brief' && !(cp && sim.P.kind === 'prop'); showBody(!cp);
   deck.update(dt, a, cp, quality > 0.7 ? 24 : 15);
-  const vib = view.mode === 'fly' && shake ? (cp ? 0.35 : 1) * a.shake + a.jolt * 0.8 : 0;
+  if (broken && shake) { const k = Math.exp(-o.wreck * 1.8) * 0.02; camera.rotateX(noise(o.wreck * 17, 9) * k); camera.rotateZ(noise(o.wreck * 15, 10) * k); }
+  const vib = !broken && view.mode === 'fly' && shake ? (cp ? 0.35 : 1) * a.shake + a.jolt * 0.8 : 0;
   if (vib > 0.005) { camera.rotateX(noise(a.t * 23, 9) * vib * 0.006); camera.rotateY(noise(a.t * 19, 10) * vib * 0.004); camera.position.y += noise(a.t * 29, 11) * vib * (cp ? 0.02 : 0.12); }
   drawSmoke(a.t);
-  if (world) world.update(camera.position, a.pos, a.q, t, dt, scene.fog, sim.windNow);
-  view.dip = Math.max(0, view.dip - dt * 4.5); draw();
+  if (world) world.update(camera.position, broken ? wreck.centre() : a.pos, a.q, t, dt, scene.fog, sim.windNow);
+  lightning(dt, view.mode === 'fly' || view.mode === 'attract'); view.dip = Math.max(0, view.dip - dt * 4.5); draw();
 }
 export function draw() {
   plane.updateMatrixWorld(); camera.updateMatrixWorld(); FLEXT.inv.value.copy(plane.matrixWorld).invert(); FLEXT.up.value.set(0, 1, 0).applyQuaternion(plane.quaternion).transformDirection(camera.matrixWorldInverse);
   LIGHTRES.value = lookMode === 'retro' ? post.rt.height : renderer.getDrawingBufferSize(tv[5]).y;
   if (lookMode === 'clean') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
-  post.mat.uniforms.time.value = performance.now() / 1000 % 100; post.mat.uniforms.dip.value = 1 - view.dip * 0.9; renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(post.sc, post.cam);
+  if (view.mode === 'still') post.mat.uniforms.flash.value = 0; post.mat.uniforms.time.value = performance.now() / 1000 % 100; post.mat.uniforms.dip.value = 1 - view.dip * 0.9; renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(post.sc, post.cam);
 }
 export function setView(cp) { if (view.cockpit === cp) return; view.cockpit = cp; view.init = view.fresh = true; view.dip = 1; }
 export const project = v => v.project(camera);
@@ -202,6 +225,6 @@ export { plane, MODELS };
 // One still for the share card, rendered at its own size. Runs in a single task, so nothing flickers on screen.
 export function snapshot(a, w, h, shot) {
   const pr = renderer.getPixelRatio(), keep = { W, H, mode: view.mode, cp: view.cockpit, look: lookMode, vis: guides.visible }; W = w; H = h; renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h; post.size();
-  view.mode = 'still'; setNear(0.3); guides.visible = aimBox.visible = false; pose(a, 0, 0.5); plane.visible = true; showBody(true); deck.root.visible = false; shot(lookFrom, setFov); if (world) world.update(camera.position, a.pos, a.q, 1, 0, scene.fog, sim.windNow); view.dip = 0; draw();
+  view.mode = 'still'; wreck.hide(); setNear(0.3); guides.visible = aimBox.visible = false; pose(a, 0, 0.5); plane.visible = true; showBody(true); deck.root.visible = false; shot(lookFrom, setFov); if (world) world.update(camera.position, a.pos, a.q, 1, 0, scene.fog, sim.windNow); view.dip = 0; draw();
   const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(canvas, 0, 0, w, h); view.mode = keep.mode; W = keep.W; H = keep.H; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); post.size(); return c;
 }

@@ -8,10 +8,11 @@ const C = h => new THREE.Color(h);
 export function lightFor(env) { // colours and light levels for a time of day under a given weather
   const t = env.tod, g = env.w.grey, dark = !!t.dark, lum = dark ? 0.1 : t.id === 'dusk' ? 0.38 : t.id === 'dawn' ? 0.62 : t.id === 'golden' ? 0.7 : 0.8;
   const grey = env.w.dust ? C(dark ? 0x2a2018 : 0xd2a678).multiplyScalar(dark ? 1 : lum + 0.2) : C(dark ? 0x141a26 : 0xc9d0d8).multiplyScalar(dark ? 1 : lum + 0.12);
+  if (env.w.gloom) grey.multiplyScalar(1 - env.w.gloom).lerp(C(0x4a5a66).multiplyScalar(dark ? 0.2 : lum), 0.3); // storm light
   const warm = C(t.hor).lerp(grey, 0.72), overcast = grey.clone().lerp(warm, dark || env.w.dust ? 0 : 0.35);
   return { dark, grey: overcast,
     top: C(t.top).lerp(overcast.clone().multiplyScalar(0.82), g), mid: C(t.mid).lerp(overcast.clone().multiplyScalar(0.92), g), hor: C(t.hor).lerp(overcast, Math.min(1, g * 1.1)),
-    fog: C(t.fog).lerp(overcast, Math.min(1, g * 1.1)), hemi: lerp(t.hemi, dark ? 0.36 : Math.max(0.62, t.hemi * 0.98), g), sun: t.sun * (1 - g * 0.93), sunC: C(t.sunC),
+    fog: C(t.fog).lerp(overcast, Math.min(1, g * 1.1)), hemi: lerp(t.hemi, dark ? 0.36 : Math.max(0.62, t.hemi * 0.98) * (1 - (env.w.gloom || 0) * 0.55), g), sun: t.sun * (1 - g * 0.93), sunC: C(t.sunC),
     sunDir: new THREE.Vector3(Math.cos(t.sunAz * D2R) * Math.cos(t.sunEl * D2R), Math.sin(t.sunEl * D2R), Math.sin(t.sunAz * D2R) * Math.cos(t.sunEl * D2R)).normalize(), clearSky: { top: C(t.top), mid: C(t.mid), hor: C(t.hor), fog: C(t.fog) } };
 }
 
@@ -66,7 +67,7 @@ export function buildSky(env, L, R, Q) {
   if (kind) {
     const n = Math.round((kind === 'rain' ? 1500 * env.w.rain : kind === 'snow' ? 1500 : 500) * (0.35 + 0.65 * Q)), pos = [], end = []; for (let i = 0; i < n; i++) { const p = [R(), R(), R()]; pos.push(...p, ...p); end.push(0, 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('e', new THREE.Float32BufferAttribute(end, 1));
-    fall = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { off: { value: new THREE.Vector3() }, box: { value: new THREE.Vector3(46, 26, 46) }, cam: { value: new THREE.Vector3() }, st: { value: new THREE.Vector3() }, c: { value: L.fog.clone().lerp(C(0xffffff), kind === 'dust' ? 0.1 : L.dark ? 0.35 : 0.55) }, op: { value: kind === 'rain' ? 0.34 : kind === 'snow' ? 0.8 : 0.25 } },
+    fall = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { off: { value: new THREE.Vector3() }, box: { value: new THREE.Vector3(46, 26, 46) }, cam: { value: new THREE.Vector3() }, st: { value: new THREE.Vector3() }, c: { value: L.fog.clone().lerp(C(0xffffff), kind === 'dust' ? 0.1 : L.dark ? 0.35 : 0.55) }, op: { value: kind === 'rain' ? 0.34 + (env.w.storm ? 0.1 : 0) : kind === 'snow' ? 0.8 : 0.25 } },
       vertexShader: 'attribute float e; uniform vec3 off, box, cam, st; varying float a; void main(){ vec3 p = (fract(position + off) - 0.5) * box + cam + st * e; vec4 m = viewMatrix * vec4(p, 1.0); a = smoothstep(1.5, 4.0, -m.z) * (1.0 - smoothstep(12.0, 23.0, -m.z)) * (1.0 - e * 0.7); gl_Position = projectionMatrix * m; }',
       fragmentShader: 'uniform vec3 c; uniform float op; varying float a; void main(){ gl_FragColor = vec4(c, op * a); }' }));
     fall.frustumCulled = false; fall.renderOrder = 50; group.add(fall);

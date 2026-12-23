@@ -36,6 +36,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .in{animation:in .45s var(--ease) both}@keyframes in{from{opacity:0}}
 .top{display:flex;align-items:center;gap:10px;min-height:46px}
 .top .grow{flex:1}
+.ver{align-self:flex-end;font-size:14px;line-height:1;color:var(--soft);transform:translateY(-9px);white-space:nowrap}
 .word{font-weight:800;font-stretch:125%;font-size:26px;letter-spacing:-.02em;line-height:1}
 .top h1{font-size:26px;font-weight:750;line-height:1.1;letter-spacing:-.01em}
 
@@ -220,3 +221,5 @@ body:not([data-input=touch]) .base:not(.on){opacity:0}
 .rp{position:fixed;inset:0;pointer-events:none;z-index:3}.rp>.icon{position:absolute;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));pointer-events:auto}.rpb{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(820px,calc(100vw - 28px));display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;border-radius:18px;pointer-events:auto}.rpb input{flex:1 1 120px;min-width:90px}.rpb .icon{background:none;border:0}.rpb .seg{flex:0 0 auto}.rpb .seg button{flex:1 0 auto}.rpb [aria-pressed=true].btn{background:#ffffff2b}
 @media (max-width:760px) and (orientation:portrait){.rpb .seg{flex:1 1 100%}.res .wh{display:none}}
 .mz{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}.mz i{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;border:2px solid var(--apricot);animation:blink 1.2s ease-in-out infinite}.mz.armed i{left:-4px;top:-4px;width:8px;height:8px;border:1.5px solid #ffffffb0;animation:none}.mz span{position:absolute;left:0;top:36px;transform:translateX(-50%);white-space:nowrap;font:600 15px var(--ui)}.mz.armed span,.mz:not(.armed) b{display:none}.mz b{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0007,inset 0 0 0 1px #0007}.steer .rz{cursor:none}
+
+body.wreck #hud>*{visibility:hidden!important}

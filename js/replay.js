@@ -14,8 +14,9 @@ export function capture(a, brake) {
 export const mark = (t, name, args) => { events.push({ t, name, args }); if (events.length > 600) events.shift(); };
 // A finished recording, trimmed around the touchdown (or the last seconds of a crash)
 export function clip({ td = null, tdT = 0, before = 8, after = 6 } = {}) {
-  if (samples.length < HZ) return null; const end = samples[samples.length - 1][0], ref = td ? tdT : end, t0 = ref - before, t1 = Math.min(end, ref + after), list = samples.filter(s => s[0] >= t0 - 0.05 && s[0] <= t1 + 0.05);
-  if (list.length < 10) return null;
+  if (samples.length < 4) return null; // even the shortest flight can be watched back
+  const end = samples[samples.length - 1][0], ref = td ? tdT : end, t0 = ref - before, t1 = Math.min(end, ref + after), list = samples.filter(s => s[0] >= t0 - 0.05 && s[0] <= t1 + 0.05);
+  if (list.length < 3) return null;
   return { list, td, ref, t0: list[0][0], t1: list[list.length - 1][0], events: events.filter(e => e.t >= t0 && e.t <= t1) };
 }
 export function makeState() { const v = () => new THREE.Vector3(); return { pos: v(), q: new THREE.Quaternion(), vel: v(), comp: [0, 0, 0], wheelV: [0, 0, 0], surf: [1, 1, 1], head: [0, 0, 0, 0], w: v(), alpha: 0, beta: 0, gear: 1, retard: false, splArmed: false }; }

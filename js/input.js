@@ -112,6 +112,7 @@ export function pollPad() {
   const r = read(p), flying = input.flying(), now = performance.now(), dt = clamp((now - pad.t) / 1000, 0, 0.1); pad.t = now; input.pad = r.ps ? 'ps' : 'xbox';
   const woke = pad.fly === null; if (flying !== pad.fly) { pad.fly = flying; pad.at = now; pad.dir = 0; pad.e.block(); } const { down, hit } = pad.e.step(r.b); if (lively(r)) seen('gamepad');
   if (!flying && woke && lively(r)) input.act('focus', 0); // browsers hide a controller until a button is pressed: that press shows where the focus is
+  if (!flying && (hit[0] || hit[1])) input.act('skip');
   if (!flying) { // menus: d-pad or left stick moves the focus, bottom button selects, right button goes back
     if (now - pad.at < 450) return; const x = (down[15] ? 1 : 0) - (down[14] ? 1 : 0) || (Math.abs(r.axes[0]) > 0.6 && !(document.activeElement && document.activeElement.type === 'range') ? Math.sign(r.axes[0]) : 0), y = (down[13] ? 1 : 0) - (down[12] ? 1 : 0) || (Math.abs(r.axes[1]) > 0.6 ? Math.sign(r.axes[1]) : 0), d = y ? y * 2 : x;
     if (d && (d !== pad.dir || now > pad.rep)) { pad.rep = now + (d !== pad.dir ? 380 : 110); input.act(y ? 'focus' : 'side', y || x); } pad.dir = d; if (hit[0]) input.act('press'); if (hit[1] || hit[9]) input.act('back'); return;

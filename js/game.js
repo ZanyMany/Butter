@@ -30,7 +30,7 @@ export async function prepare(env, opts = {}, progress) {
   stage.selectPlane(env.plane); sim.reset(); seedDemo(); return true;
 }
 export function begin(level = settings.level) {
-  hush(); release(); G.level = G.used = level; G.result = null; G.clip = null; G.end = 0; G.legs = []; pend = null; acc = 0; lastWarn = lastCaut = '';
+  hush(); release(); G.level = G.used = level; G.result = null; G.clip = null; G.end = 0; G.hit = null; document.body.classList.remove('wreck'); G.legs = []; pend = null; acc = 0; lastWarn = lastCaut = '';
   if (sim.spawn.kind === 'approach') sim.setSpawn({ kind: 'approach', dSpd: sim.P.kind === 'jet' && settings.autothrust && level !== 'expert' ? ((sim.P.gameFlap || sim.P.startFlap) < sim.P.landFlap ? -5 : -8) : 0 }); // on the speed autothrust holds, or the first thing it does is close the throttles
   sim.ctl.soft = true; sim.reset(); applyLevel(level); if (!settings.autothrust && ctl.at) ctl.at = false; if (level === 'expert') ctl.at = false;
   if (sim.A) sim.A.trim = sim.A.de; replay.start(); stage.clearSmoke(); sfx.reset(); G.phase = 'fly'; G.paused = false; stage.view.mode = 'fly'; stage.setView(settings.view === 'cockpit'); stage.view.init = stage.view.fresh = true; stage.view.dip = 1; stage.buildGates(); sfx.start(); sfx.boot(); on.started();
@@ -49,7 +49,14 @@ Object.assign(sim.hooks, {
   wheel(i, nose, slip, sink, x) { sfx.wheel(i, nose, slip, sink, x); if (!sim.env.w.wet && slip > 12) stage.smoke(sim.A, x, nose, clamp(slip / 70, 0.15, 0.75)); stage.thud(clamp(sink, 0.3, 4) * (nose ? 0.5 : 1.3)); replay.mark(sim.A.t, 'wheel', [i, nose, slip, sink, x]); }, joint(...a) { sfx.joint(...a); replay.mark(sim.A.t, 'joint', a); }, clLight(g) { sfx.clLight(g); },
   callout(n) { callout(n); on.call(n); }, retard() { if (sim.P.law === 'fbw') say('retard'); }, gate(g) { sfx.gate(g.hit); on.gate(g); },
   touchdown(td, k) { sfx.touch(k); replay.mark(sim.A.t, 'touch', [k]); buzz(clamp(-td.vs / 8, 20, 120), clamp(-td.vs / 700, 0.1, 1)); pend = { td, t: sim.A.t, tail: false, bounce: false }; if (!td.why) on.call(Math.abs(Math.round(td.vs)) + ' fpm', 1800); },
-  finish(a) { G.end = 1e-4; if (a.crashed) { hush(); sfx.thump(52, 24, 0.7, 0.9, 0); sfx.burst('lowpass', 420, 0.6, 0.9, 0.5, 0); buzz([120, 60, 200], 1); } },
+  finish(a) {
+    G.end = 1e-4; G.hit = null; if (!a.crashed) return; hush();
+    if (!/Floated past|Lost the approach/.test(a.crashed)) { // it hit something: break it up. The harder the arrival, the more pieces
+      const v = a.hitV, water = /water/i.test(a.crashed), big = !water && (/terrain/i.test(a.crashed) || v.y < -9 || Math.abs(sim.attitude(a.q).phi) > 0.6);
+      G.hit = { plane: sim.P.id, pos: a.pos.clone(), q: a.q.clone(), v: v.clone(), big, water, gear: a.gearPos > 0.9, seed: Math.floor(a.t * 1000) }; stage.crashScene(G.hit); document.body.classList.add('wreck'); sfx.crash(big ? 1 : 0.6, water); replay.mark(a.t, 'crash', [big ? 1 : 0.6, water]);
+    } else sfx.thump(52, 24, 0.7, 0.5, 0);
+    buzz([120, 60, 200], 1);
+  },
 });
 export function resultOf(td, a, crashed) {
   const sc = td && !crashed ? scoreOf(td, a) : { smooth: 0, centre: 0, zone: 0, total: 0, penalties: [] }, total = crashed ? 0 : sc.total;
@@ -59,6 +66,7 @@ function finish() {
   const a = sim.A, r = G.result = resultOf(a.td, a, a.crashed); G.clip = replay.clip({ td: a.crashed && !a.td ? null : a.td, tdT: a.tdT, after: 5 }); G.full = replay.clip({ td: a.crashed && !a.td ? null : a.td, tdT: a.tdT, before: 16, after: 10 }) || G.clip;
   if (G.daily) { reload(); r.info = record(rec.data, { key: G.env.key, plane: r.plane, apt: G.env.airport, level: r.level, s: r.total, a: r.sc.smooth, b: r.sc.centre, c: r.sc.zone, vs: a.td ? a.td.vs : 0, x: a.td ? a.td.x : 0, d: a.td ? a.td.d : 0, crashed: !!a.crashed }, { device: rec.device }); r.saved = persist(); r.pbNow = personalBest(rec.data, r.level === 'assisted'); r.streak = streaks(rec.data, today.key); }
   else if (G.quick || !a.td || a.crashed) { reload(); record(rec.data, { level: r.level, s: r.total, crashed: !a.td || !!a.crashed }, { daily: false, device: rec.device }); persist(); }
+  if (a.crashed && G.hit) for (const c of new Set([G.clip, G.full])) if (c) { c.crashT = a.t; c.t1 = a.t + 6; } // the replay keeps rolling through the break-up
   startReplay(); on.result(r);
 }
 // watching the landing back on its own, with the result out of the way
@@ -90,15 +98,18 @@ export function frame(dt) {
     a = sim.A; const live = !G.paused;
     if (live) { if (!(a.crashed && a.done)) advance(dt); a = sim.A; stage.feel(a, dt); if (!G.end) speakWarnings();
       if (pend) { pend.tail = a.tail; pend.bounce = pend.bounce || a.bounce; if (G.tutorial) { if (!a.crashed && a.t - pend.t > 4 && a.td) { pend = null; G.tutorial.finished(a); } } else if (!G.daily && !G.quick && !a.crashed && (a.t - pend.t > 3.5 || !a.td)) legDone(); }
-      if (G.end) { G.end += dt; if (G.end > (a.crashed ? 1.3 : 0.9)) { G.end = 0; if (G.tutorial) G.tutorial.finished(a); else finish(); a = G.phase === 'replay' && G.clip ? replay.sample(G.clip, playT, play) : a; } } } else vdt = 0;
+      if (G.end) { G.end += dt; if (G.end > (a.crashed ? G.hit ? 5.6 : 1.3 : 0.9)) { G.end = 0; document.body.classList.remove('wreck'); if (G.tutorial) G.tutorial.finished(a); else finish(); a = G.phase === 'replay' && G.clip ? replay.sample(G.clip, playT, play) : a; } } } else vdt = 0;
     if (G.phase === 'fly') on.hud(a, vdt); sfx.set(a, live && !(a.crashed && a.done), live ? 1 : 0); // level 0 also mutes one-shots that are still ringing
   } else if (G.phase === 'replay') {
-    if (G.clip) { const s = playT - G.clip.ref, k = G.clip.td && s > -0.9 && s < 1.1 ? 0.4 : 1, t0 = playT, rate = watch.on ? (watch.play ? watch.slow ? 0.3 : 1 : 0) : k; if (!(tap && tapHold)) playT += dt * rate; if (playT > G.clip.t1) { playT = G.clip.t0; evI = 0; stage.view.dip = 1; }
-      for (const e of G.clip.events) if (e.t > t0 && e.t <= playT && sfx.ready) sfx[e.name](...e.args); a = replay.sample(G.clip, playT, play); o = { s: playT - G.clip.ref, td: G.clip.td }; sfx.set(a, !watch.on || watch.play, watch.on ? 0.9 : 0.45); } else { a = sim.A; o = { s: 0, td: a.td }; sfx.set(a, false); }
+    if (G.clip) { const s = playT - G.clip.ref, k = G.clip.td && s > -0.9 && s < 1.1 && !(playT > G.clip.crashT) ? 0.4 : 1, t0 = playT, rate = watch.on ? (watch.play ? watch.slow ? 0.3 : 1 : 0) : k; if (!(tap && tapHold)) playT += dt * rate; if (playT > G.clip.t1) { playT = G.clip.t0; evI = 0; stage.view.dip = 1; }
+      for (const e of G.clip.events) if (e.t > t0 && e.t <= playT && sfx.ready) sfx[e.name](...e.args); a = replay.sample(G.clip, playT, play); o = { s: playT - G.clip.ref, td: G.clip.td, wreck: G.clip.crashT ? playT - G.clip.crashT : -1 }; sfx.set(a, !watch.on || watch.play, watch.on ? 0.9 : 0.45); } else { a = sim.A; o = { s: 0, td: a.td, wreck: G.hit ? 7 : -1 }; sfx.set(a, false); }
   } else { a = moveDemo(dt, G.t); sfx.set(a, stage.view.mode === 'attract', 0.3); }
+  if (G.phase === 'fly' && G.end && G.hit && a.crashed) o.wreck = G.end;
   stage.render(a, vdt, G.paused ? clock : (clock += dt), o); if (tap && G.phase === 'replay') tapHold = tap(playT); on.frame(dt, a);
 }
 let tap = null, tapHold = false; export const seek = t => { playT = t; evI = 0; }, tapFrames = f => { tap = f; tapHold = false; };
+export const skipCrash = () => { if (G.end > 0.9 && G.hit && G.phase === 'fly') G.end = 99; }; // a tap or a key goes straight to the result
+stage.onBolt.fn = late => { if (G.phase === 'fly' && sfx.ready) setTimeout(() => { if (G.phase === 'fly' && !G.paused) sfx.thunder(); }, late * 1000); };
 export const live = () => G.phase === 'fly' && !G.paused && !G.end;
 input.flying = live;
 export const replayState = () => play;

@@ -1,6 +1,6 @@
 // Weather and light. `vis` is visibility in metres, `ceil`/`top` the cloud layer in metres above the field (null = no solid layer).
-// Weather changes what you can see and, for rain, how much grip the runway has. It never changes how the aircraft flies;
-// wind and gusts are separate numbers and always shown.
+// Weather changes what you can see and, for rain, how much grip the runway has. Wind and gusts are separate numbers and always shown.
+// `storm` (1 rough, 2 severe) is the exception: squalls that surge, veer and sink on top of the reported wind. See windAt in sim.js.
 export const WEATHER = {
   clear:     { id: 'clear',     n: 'Clear',           vis: 30000, ceil: null, top: null, cloud: 0.12, grey: 0,    d: 0 },
   scattered: { id: 'scattered', n: 'Scattered cloud', vis: 26000, ceil: null, top: null, cloud: 1,    grey: 0.08, d: 0 },
@@ -8,6 +8,7 @@ export const WEATHER = {
   mist:      { id: 'mist',      n: 'Mist',            vis: 3500,  ceil: null, top: null, cloud: 0.3,  grey: 0.4,  d: 0.6 },
   rain:      { id: 'rain',      n: 'Rain',            vis: 6000,  ceil: 330,  top: 900,  cloud: 0,    grey: 0.85, d: 0.7, rain: 1, wet: true },
   squall:    { id: 'squall',    n: 'Squalls',         vis: 4500,  ceil: 300,  top: 1200, cloud: 0,    grey: 0.95, d: 1.0, rain: 1.7, wet: true, gusty: true },
+  storm:     { id: 'storm',     n: 'Severe storm',    vis: 3200,  ceil: 260,  top: 2200, cloud: 0,    grey: 1,    d: 1.5, rain: 3.2, wet: true, gusty: true, storm: 2, gloom: 0.5 },
   lowcloud:  { id: 'lowcloud',  n: 'Low cloud',       vis: 7000,  ceil: 120,  top: 500,  cloud: 0,    grey: 0.85, d: 1.2 },
   snow:      { id: 'snow',      n: 'Snow showers',    vis: 3000,  ceil: 360,  top: 900,  cloud: 0,    grey: 0.8,  d: 0.9, snow: 1, wet: true },
   dust:      { id: 'dust',      n: 'Blowing dust',    vis: 3200,  ceil: null, top: null, cloud: 0.1,  grey: 0.35, d: 0.8, dust: true },
