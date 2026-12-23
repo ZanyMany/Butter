@@ -18,6 +18,7 @@ It works as it is on GitHub Pages.
 - **Flight school.** In Settings. Six short steps, ending in a landing.
 - **Free flight.** Any aircraft, airport, weather, wind and time. Start on final, downwind, on the runway or at a height and distance you choose. Touch-and-goes are scored one by one.
 - **Three flying modes.** Assisted (steadier controls and a marked landing zone, with optional hints), Realistic, and Expert (no gates, path marker or autothrust). Wind and weather are identical in all three. Assisted results are labelled and never replace an unassisted best.
+- **Flight display.** Simple by default: speed, height and controls. Full adds the path marker, glideslope diamonds, gates and landing box. Off leaves only the controls.
 - **Storms.** Settings, Weather makes quick approaches Normal, Rough or Extreme. Custom flights have a Severe storm. The daily is never affected.
 - **Crashes.** The aircraft breaks up, live and in the replay. A tap skips to the result.
 - **Results.** A replay, what went well, what to change, a share card, a text version and a short video clip.

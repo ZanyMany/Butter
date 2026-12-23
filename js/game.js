@@ -16,8 +16,16 @@ export const on = { hud() {}, result() {}, call() {}, toast() {}, landing() {}, 
 const { ctl } = sim; let worldKey = '', acc = 0, clock = 0, demo = replay.makeState(), play = replay.makeState(), playT = 0, evI = 0, pend = null, lastWarn = '', lastCaut = '', dripT = 0;
 
 sim.setGlide(true); onSettings(s => { stage.setLook(s.look); stage.setShake(s.shake); });
+// How much help is drawn over the view. Simple leaves out the path marker, the diamonds, the gates and the landing box, and brings the
+// diamonds and gates back only where there is no other way to find the runway: in fog, or on an approach that starts with a turn.
+export function aids() {
+  const full = !!G.tutorial || settings.hud === 'full', e = G.env, lost = !!e && e.w.vis < 2000, turning = !!sim.approach && (sim.approach.turnDeg >= 45 || !!sim.approach.circuit), some = settings.hud !== 'off';
+  return { marker: full, ils: full || (some && lost), gates: full || (some && (turning || lost)), box: full, info: settings.hud !== 'off' || !!G.tutorial };
+}
+const guides = () => { const k = aids(); stage.guide.gates = G.level !== 'expert' && k.gates; stage.guide.box = G.level === 'assisted' && k.box; };
+onSettings(() => guides());
 export function applyLevel(level) { // changing it in flight keeps the easiest level used on the result
-  G.level = level; ctl.law = LEVEL[level].law; ctl.hold = true; ctl.raw = level === 'expert'; /* expert: nothing looks after the tail */ stage.guide.gates = level !== 'expert'; stage.guide.box = level === 'assisted'; if (G.phase === 'fly' && LEVELS.indexOf(level) < LEVELS.indexOf(G.used)) G.used = level;
+  G.level = level; ctl.law = LEVEL[level].law; ctl.hold = true; ctl.raw = level === 'expert'; /* expert: nothing looks after the tail */ guides(); if (G.phase === 'fly' && LEVELS.indexOf(level) < LEVELS.indexOf(G.used)) G.used = level;
   if (sim.A) sim.A.trim = sim.A.de; if (level === 'expert') setAT(false);
 }
 // ---- set-up

@@ -223,3 +223,5 @@ body:not([data-input=touch]) .base:not(.on){opacity:0}
 .mz{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}.mz i{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;border:2px solid var(--apricot);animation:blink 1.2s ease-in-out infinite}.mz.armed i{left:-4px;top:-4px;width:8px;height:8px;border:1.5px solid #ffffffb0;animation:none}.mz span{position:absolute;left:0;top:36px;transform:translateX(-50%);white-space:nowrap;font:600 15px var(--ui)}.mz.armed span,.mz:not(.armed) b{display:none}.mz b{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0007,inset 0 0 0 1px #0007}.steer .rz{cursor:none}
 
 body.wreck #hud>*{visibility:hidden!important}
+#hud.bare .hs,#hud.bare .ha,#hud.bare .adi,#hud.bare .hinfo{visibility:hidden}
+.land.small{padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}.land.small>div{display:none}.land.small .btn{background:#10141ae0;color:#fff}
