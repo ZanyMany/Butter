@@ -17,5 +17,5 @@ function flare(plane, law, pull) {
 for (const plane of ['a320', 'b738', 'c172']) for (const law of ['fbw', 'real']) test(`${plane} ${law}: a held pull glides on and keeps the tail off the runway`, () => {
   const firm = flare(plane, law, 0), held = flare(plane, law, 0.6);
   if (plane !== 'c172') assert.ok(firm.th0 > 2 && firm.th0 < 6, `approach attitude ${firm.th0.toFixed(1)}`);
-  assert.equal(held.a.crashed, ''); assert.equal(held.a.tail, false); assert.ok(held.float > firm.float + 0.8, `float ${held.float.toFixed(1)} against ${firm.float.toFixed(1)}`); assert.ok(held.a.td.vs > -500, `sink ${held.a.td.vs.toFixed(0)}`);
+  assert.equal(held.a.crashed, ''); assert.equal(held.a.tail, false); assert.ok(held.float > firm.float + 0.8, `float ${held.float.toFixed(1)} against ${firm.float.toFixed(1)}`); assert.ok(held.a.td.vs > -500, `sink ${held.a.td.vs.toFixed(0)}`); assert.ok(held.float < 9, `hangs in the air for ${held.float.toFixed(1)} s`);
 });

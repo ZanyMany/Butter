@@ -271,7 +271,7 @@ export function step(dt) {
   const qdS = Math.max(qd, 300) * S, hV0 = 1 / (2 * Math.max(V, 20));
   const ra = h * FT;
   const guard = glide && ctl.hold && !ctl.raw && ra < 90, room = guard ? clamp((tailTh - 0.9 * D2R - att.th - a.thdot * 0.7) / (3 * D2R), 0, 1) : 1;
-  const settle = clamp((-a.vel.y - Math.min(1.1, h * 0.12)) / 0.6, 0, 1); // how much of a pull is still wanted: it eases as the sink nears a gentle glide, slower the closer the wheels are
+  const settle = clamp((-a.vel.y - Math.min(2.4, 0.35 + h * 0.24)) / 0.6, 0, 1); // how much of a pull is still wanted: it eases as the sink nears a gentle glide, slower the closer the wheels are
   const law = ctl.law === 'fbw' ? 'fbw' : P.law;
   if (!a.onGround && law === 'fbw') {
     // Assisted: Airbus-style normal law (dynamic inversion): stick = roll rate / pitch rate, neutral holds bank and flight path
@@ -318,7 +318,7 @@ export function step(dt) {
       const need = -(CM0 + fc.cm + CMA * alpha + Math.max(0, thrust) * (1 - a.rev) * TARM / (qdS * CH) - 0.11 / (1 + (16 * Math.max(0.3, h + 3.3) / B) ** 2)) / (CMDE * (prop ? 1 + 0.35 * clamp(a.thrust / P.PROP_T0, 0, 1) : 1));
       a.trim = clamp(a.trim + clamp((need - a.trim) * 5, -0.35, 0.35) * dt, -DEMAX, DEMAX);
       const free = Math.abs(sy) < 0.05; if (!free || a.nearTh == null) a.nearTh = att.th + (free ? 0 : a.thdot * 0.25);
-      let q = free ? clamp((a.nearTh - att.th) * 1.2, -2 * D2R, 2 * D2R) : 9; if (guard) { q = Math.min(q, (tailTh - 1.6 * D2R - att.th) * 1.1 + (free ? 0 : 4 * D2R)); if (ctl.lever < 0.3 && a.vel.y > 0.2) q = Math.min(q, -a.vel.y * 1.2 * D2R); }
+      let q = free ? clamp((a.nearTh - att.th) * 1.2, -2 * D2R, 2 * D2R) : 9; if (guard) { q = Math.min(q, (tailTh - 1.6 * D2R - att.th) * 1.1 + (free ? 0 : 0.8 * D2R)); if (ctl.lever < 0.3 && a.vel.y > 0.2) q = Math.min(q, -a.vel.y * 1.2 * D2R); else if (!free && ctl.lever < 0.3 && settle < 1) q = Math.min(q, settle * 4 * D2R); }
       if (free || q < qR) hold = clamp(IX * (q - qR) * 1.8 / (qdS * CH * CMDE), -0.3 * DEMAX, 0.3 * DEMAX);
     } else { a.nearTh = null; if (Math.abs(sy) < 0.05 && ra > 50) a.trim = clamp(a.trim + clamp(-a.thdot * 1.5, -1.2 * D2R, 1.2 * D2R) * dt, -DEMAX, DEMAX); }
     const up = near && !ctl.raw && ctl.lever < 0.3 && settle < 1 ? room * settle : room;
@@ -348,9 +348,9 @@ export function step(dt) {
     if (alpha <= ac) CL = fc.cl0 + CLA * alpha;
     else { const clmax = fc.cl0 + CLA * ac; CL = clmax - Math.min(1, (alpha - ac) / (6 * D2R)) * clmax * 0.38; }
     if (alpha < -10 * D2R) CL = fc.cl0 + CLA * -10 * D2R;
-    CL += CLQ * qh + CLDE * a.de + (glide ? 0.5 : 0.37) * gef; if (glide && ctl.hold && !a.onGround && sy > 0 && ra < 60) CL += 0.42 * sy * room * clamp((60 - ra) / 20, 0, 1) * (ctl.lever < 0.3 ? settle : 1); // the wing takes hold with the pull, instead of first losing lift to the elevator
+    CL += CLQ * qh + CLDE * a.de + 0.37 * gef; if (glide && ctl.hold && !a.onGround && sy > 0 && ra < 60) CL += 0.3 * sy * room * clamp((60 - ra) / 20, 0, 1) * (ctl.lever < 0.3 ? settle : 1); // the wing takes hold with the pull, instead of first losing lift to the elevator
     CL -= a.spl * Math.max(0, CL) * 0.6;
-    const CD = CD0 + fc.cd + CDG * a.gearPos + KIND * CL * CL * gphi + a.spl * 0.07 + Math.abs(beta) * 0.25;
+    const CD = CD0 + fc.cd + CDG * a.gearPos + KIND * CL * CL * gphi + a.spl * 0.07 + Math.abs(beta) * 0.25 + (glide && ctl.hold && !a.onGround && ra < 50 && ctl.lever < 0.12 && P.kind === 'jet' ? 0.035 * clamp((50 - ra) / 20, 0, 1) : 0); // idle in the flare: the speed comes off, so the aircraft settles instead of hanging
     const CY = CYB * beta + CYDR * a.dr;
     const vh = tv[5].copy(vb).divideScalar(V);
     const liftDir = tv[6].set(1, 0, 0).cross(vh).normalize();
