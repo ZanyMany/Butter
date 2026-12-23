@@ -4,9 +4,10 @@ import * as sim from './core/sim.js';
 import { settings } from './state.js';
 import { freeLook } from './world/stage.js';
 import { stick, centre } from './stick.js';
+import { read, dead, edges } from './pad.js';
 
 const { ctl } = sim, keys = {};
-export const input = { act() {}, flying: () => false, typing: () => false, device: matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard' };
+export const input = { act() {}, flying: () => false, typing: () => false, pad: 'ps', device: matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard' };
 const seen = d => { if (input.device !== d) { input.device = d; document.body.dataset.input = d; input.act('device', d); } };
 const inv = () => settings.invert ? -1 : 1;
 export function release() { for (const k in keys) keys[k] = false; centre(); ctl.sx = ctl.sy = ctl.ped = ctl.kx = ctl.ky = ctl.kp = ctl.kt = ctl.brake = 0; for (const f of drops) f(); freeLook.x = freeLook.y = 0; look = null; mouse.armed = false; }
@@ -90,24 +91,32 @@ addEventListener('pointermove', e => { if (look && e.pointerId === look.id) { fr
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (look && e.pointerId === look.id) { look = null; freeLook.x = freeLook.y = 0; } });
 for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 
-// ---- gamepad. Standard pads: right stick flies, left stick is rudder, triggers move the thrust. Anything else (RC transmitters,
-// joysticks with a throttle) keeps the original mode-2 layout with an absolute throttle axis.
-const pad = { on: false, held: false, b: [], lt: null, mx: 0 };
+// ---- gamepad, laid out like Flight Simulator: left stick flies, right stick looks around, triggers are the rudder, the bottom and right
+// buttons move the thrust. RC transmitters and joysticks with a throttle keep a mode-2 layout with an absolute throttle axis.
+const pad = { i: null, fly: null, at: 0, t: 0, held: false, rud: false, kt: false, brk: false, look: false, lt: null, rep: 0, dir: 0, e: edges() };
+const lively = r => r.b.some(v => v > 0.5) || r.axes.some(v => Math.abs(v) > 0.45);
+export function padLost(i) { if (pad.i !== i) return false; pad.i = null; Object.assign(pad, { held: false, rud: false, kt: false, brk: false, look: false, lt: null }); pad.e = edges(); const f = input.flying() && input.device === 'gamepad'; if (f) release(); return f; }
 export function pollPad() {
-  let list = []; try { list = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) {}
-  for (const p of list) {
-    if (!p || p.axes.length < 4) continue; const dz = v => { const a = Math.abs(v); return a < 0.09 ? 0 : Math.sign(v) * (a - 0.09) / 0.91; }, val = i => p.buttons[i] ? p.buttons[i].value || (p.buttons[i].pressed ? 1 : 0) : 0;
-    if (!pad.on) { if (p.axes.slice(0, 4).some(v => Math.abs(v) > 0.4) && p.mapping === 'standard' || p.buttons.some(b => b.pressed)) { pad.on = true; seen('gamepad'); } else if (p.mapping !== 'standard' && p.axes.some(v => Math.abs(v) > 0.3)) pad.on = true; else continue; }
-    const hit = i => { const d = val(i) > 0.5, h = d && !pad.b[i]; pad.b[i] = d; return h; }, std = p.mapping === 'standard';
-    if (!input.flying()) { // menus: d-pad or stick moves the focus, A selects, B goes back
-      const mx = Math.abs(p.axes[0]) > 0.6 ? Math.sign(p.axes[0]) : 0, my = Math.abs(p.axes[1]) > 0.6 ? Math.sign(p.axes[1]) : 0, m = my || mx, step = m && m !== pad.mx ? m : 0; pad.mx = m;
-      const d = (hit(13) || hit(15) ? 1 : 0) - (hit(12) || hit(14) ? 1 : 0) || step; if (d) { seen('gamepad'); input.act('focus', d); } if (hit(0)) { seen('gamepad'); input.act('press'); } if (hit(1)) input.act('back'); if (hit(9)) input.act('back'); return;
-    }
-    const v = [2, 3, 0].map(i => dz(p.axes[i])), moving = v.some(Boolean); // the pad only takes the stick while it is being moved, or to let go of what it was holding
-    if (moving || pad.held) { stick.keys = stick.keysR = false; if (held.stick === null) { stick.x = clamp1(v[0] * settings.sens); stick.y = clamp1(v[1] * settings.sens) * inv(); } if (held.rudder === null) stick.r = v[2]; pad.held = moving; }
-    if ([0, 2, 3].some(i => Math.abs(p.axes[i]) > 0.4)) seen('gamepad');
-    if (std) { const t = val(7) - val(6), kb = keys.ShiftLeft || keys.ShiftRight || keys.ControlLeft || keys.ControlRight || keys.KeyZ; if (!kb) ctl.kt = Math.abs(t) > 0.08 ? t : 0; if (Math.abs(t) > 0.08 && ctl.at) input.act('atOff'); ctl.brake = keys.Space || val(4) > 0.5 ? 1 : 0; }
-    else { const t = (1 - p.axes[1]) / 2; if (pad.lt === null) pad.lt = t; if (Math.abs(t - pad.lt) > 0.02) { if (ctl.at) input.act('atOff'); ctl.lever = clamp(t, 0, 1); pad.lt = t; } }
-    if (hit(0)) input.act('gear'); if (hit(1) || hit(13)) input.act('flapDown'); if (hit(2) || hit(12)) input.act('flapUp'); if (hit(3)) input.act('view'); if (std && hit(5)) input.act('at'); if (hit(8)) input.act('retry'); if (hit(9)) input.act('pause'); return;
+  let list = []; try { list = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch (e) {} list = list.filter(p => p && p.connected !== false && p.axes.length >= 4);
+  let p = list.find(q => q.index === pad.i); // the pad in use, unless it is resting and another one is picked up
+  if (!p || !lively(read(p))) { const q = list.find(q => q !== p && (read(q).kind === 'rc' ? q.buttons.some(b => b.pressed) || q.axes.some(v => Math.abs(v) > 0.3 && Math.abs(v) < 0.95) : lively(read(q)))); if (q) { p = q; pad.i = q.index; pad.lt = null; } } if (!p) return;
+  const r = read(p), flying = input.flying(), now = performance.now(), dt = clamp((now - pad.t) / 1000, 0, 0.1); pad.t = now; input.pad = r.ps ? 'ps' : 'xbox';
+  const woke = pad.fly === null; if (flying !== pad.fly) { pad.fly = flying; pad.at = now; pad.dir = 0; pad.e.block(); } const { down, hit } = pad.e.step(r.b); if (lively(r)) seen('gamepad');
+  if (!flying && woke && lively(r)) input.act('focus', 0); // browsers hide a controller until a button is pressed: that press shows where the focus is
+  if (!flying) { // menus: d-pad or left stick moves the focus, bottom button selects, right button goes back
+    if (now - pad.at < 450) return; const x = (down[15] ? 1 : 0) - (down[14] ? 1 : 0) || (Math.abs(r.axes[0]) > 0.6 ? Math.sign(r.axes[0]) : 0), y = (down[13] ? 1 : 0) - (down[12] ? 1 : 0) || (Math.abs(r.axes[1]) > 0.6 ? Math.sign(r.axes[1]) : 0), d = y ? y * 2 : x;
+    if (d && (d !== pad.dir || now > pad.rep)) { pad.rep = now + (d !== pad.dir ? 380 : 110); input.act(y ? 'focus' : 'side', y || x); } pad.dir = d; if (hit[0]) input.act('press'); if (hit[1] || hit[9]) input.act('back'); return;
   }
+  const std = r.kind === 'std', [sx, sy] = std ? dead(r.axes[0], r.axes[1]) : dead(r.axes[2], r.axes[3]), rud = std ? down[7] - down[6] : dead(r.axes[0], 0)[0], moving = !!(sx || sy);
+  // the pad only takes a control while it is being moved, or to let go of what it was holding
+  if (moving || pad.held) { if (held.stick === null) { stick.keys = false; stick.x = clamp1(sx * settings.sens); stick.y = clamp1(sy * settings.sens) * inv(); } pad.held = moving; }
+  if (rud || pad.rud) { if (held.rudder === null) { stick.keysR = false; stick.r = clamp1(rud); } pad.rud = !!rud; }
+  if (!std) { // mode 2: absolute throttle on the left stick, and the buttons it always had
+    const t = (1 - r.axes[1]) / 2; if (pad.lt === null) pad.lt = t; if (Math.abs(t - pad.lt) > 0.02) { if (ctl.at) input.act('atOff'); ctl.lever = clamp(t, 0, 1); pad.lt = t; }
+    if (hit[0]) input.act('gear'); if (hit[1] || hit[13]) input.act('flapDown'); if (hit[2] || hit[12]) input.act('flapUp'); if (hit[3]) input.act('view'); if (hit[8]) input.act('retry'); if (hit[9]) input.act('pause'); return;
+  }
+  const t = (down[0] ? 1 : 0) - (down[1] ? 1 : 0); if (t || pad.kt) { if (t && ctl.at) input.act('atOff'); ctl.kt = t; pad.kt = !!t; }
+  if (down[2] || pad.brk) { ctl.brake = down[2] ? 1 : 0; pad.brk = !!down[2]; }
+  const [lx, ly] = dead(r.axes[2], r.axes[3], 0.12); if ((lx || ly || pad.look) && !look) { const g = (v, to) => { const n = v + (to - v) * (1 - Math.exp(-dt / 0.1)); return Math.abs(n - to) < 0.002 ? to : n; }; freeLook.x = g(freeLook.x, -lx * Math.abs(lx) ** 0.4 * 2.2); freeLook.y = g(freeLook.y, -ly * Math.abs(ly) ** 0.4 * 0.5); pad.look = !!(lx || ly || freeLook.x || freeLook.y); } // springs back to straight ahead
+  if (hit[3]) input.act('gear'); if (hit[4]) input.act('flapUp'); if (hit[5]) input.act('flapDown'); if (hit[12] || hit[11] || hit[17]) input.act('view'); if (hit[14] || hit[15]) input.act('at'); if (hit[8]) input.act('retry'); if (hit[9]) input.act('pause');
 }
