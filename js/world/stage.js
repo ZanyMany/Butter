@@ -118,18 +118,22 @@ let gaze = 0, gazeV = 0, fovNow = 56; export const freeLook = { x: 0, y: 0 };
 const setFov = (f, dt) => { fovNow = dt > 0 ? lerp(fovNow, f, 1 - Math.exp(-dt * 6)) : f; if (Math.abs(camera.fov - fovNow) > 0.02) { camera.fov = fovNow; camera.updateProjectionMatrix(); } };
 const floorY = (x, z) => { let y = 1.6; if (world && world.env.terrainH) y = Math.max(y, world.env.terrainH(x, z) + 3); return y; };
 export const portrait = () => H > W;
+let near = 0, dropV = 0, drop = 0; export const thud = k => { dropV -= k; }; // the camera sinks with a touchdown and springs back
 function chase(a, att, dt) {
-  const P = sim.P, rig = tq.setFromEuler(E.set(att.th * 0.75 + freeLook.y, att.psi + freeLook.x, -att.phi * 0.45, 'YXZ')), k = portrait() ? 1.22 : 1;
-  tmp.set(0, P.chase[1] * (portrait() ? 1.1 : 1), P.chase[0] * k).applyQuaternion(rig).add(a.pos);
+  // Close to the ground the camera stops following the nose, comes lower and nearer, so the flare shows as the aircraft rotating
+  const hgt = a.pos.y - sim.mainH(), jet = sim.P.kind === 'jet', want = a.onGround && Math.hypot(a.vel.x, a.vel.z) < (jet ? 35 : 14) ? 0.3 : clamp(1 - (hgt - (jet ? 5 : 2)) / (jet ? 26 : 11), 0, 1); near = view.init ? want : lerp(near, want, 1 - Math.exp(-dt * 1.8));
+  for (let n = Math.ceil(dt / 0.01), h = n ? dt / n : 0; n > 0; n--) { dropV += (-drop * 130 - dropV * 11) * h; drop += dropV * h; }
+  const P = sim.P, rig = tq.setFromEuler(E.set(att.th * lerp(0.75, 0.06, near) + freeLook.y, att.psi + freeLook.x, -att.phi * 0.45, 'YXZ')), k = portrait() ? 1.22 : 1;
+  tmp.set(0, P.chase[1] * (portrait() ? 1.1 : 1) * lerp(1, 0.62, near), P.chase[0] * k * lerp(1, 0.84, near)).applyQuaternion(rig).add(a.pos);
   if (view.init) { camPos.copy(tmp); camQ.copy(rig); view.init = false; } else { camPos.lerp(tmp, 1 - Math.exp(-dt * 7)); camQ.slerp(rig, 1 - Math.exp(-dt * 5)); }
-  camPos.y = Math.max(camPos.y, 2.5); camera.position.copy(camPos); camera.quaternion.copy(camQ).multiply(tq2.setFromEuler(E.set((portrait() ? -3 : -7) * D2R, 0, 0, 'XYZ'))); setFov(portrait() ? 70 : 56, view.fresh ? 0 : dt);
+  camPos.y = Math.max(camPos.y, 2.5); camera.position.copy(camPos); camera.position.y = Math.max(1.6, camera.position.y + drop * (jet ? 1 : 0.4)); camera.quaternion.copy(camQ).multiply(tq2.setFromEuler(E.set((portrait() ? -3 : lerp(-7, -4.5, near)) * D2R, 0, 0, 'XYZ'))); setFov(portrait() ? 70 : 56, view.fresh ? 0 : dt);
 }
 function cockpit(a, att, dt) {
   const P = sim.P; // the pilot glances toward the runway in the turn, and eases back once it is ahead
   const to = Math.atan2(-(0 - a.pos.x), -(-sim.AIM - a.pos.z)), off = ((to - att.psi + 3 * Math.PI) % (2 * Math.PI)) - Math.PI, want = a.onGround || sim.mode === 'free' && a.pos.z < 0 ? 0 : clamp(Math.abs(off) > 0.16 && Math.abs(off) < 2.3 ? off * 0.45 : 0, -0.5, 0.5);
   gazeV += ((want - gaze) * 5 - gazeV * 4.2) * Math.min(dt, 0.05); gaze += gazeV * Math.min(dt, 0.05); if (view.init) { gaze = want; gazeV = 0; view.init = false; }
   tmp.set(P.eye.x + a.head[2] + Math.sin(-gaze) * 0.06, P.eye.y + a.head[0], P.eye.z).applyQuaternion(a.q).add(a.pos); camera.position.copy(tmp);
-  camera.quaternion.copy(a.q).multiply(tq.setFromEuler(E.set((portrait() ? -9 : -6.5) * D2R - a.head[0] * 0.25 + freeLook.y, gaze + freeLook.x, -a.head[2] * 0.3 + gaze * 0.04, 'YXZ'))); setFov(portrait() ? 84 : 62, view.fresh ? 0 : dt);
+  camera.quaternion.copy(a.q).multiply(tq.setFromEuler(E.set((portrait() ? -9 : P.id === 'b738' ? -8 : -6.5) * D2R - a.head[0] * 0.25 + freeLook.y, gaze + freeLook.x, -a.head[2] * 0.3 + gaze * 0.04, 'YXZ'))); setFov(portrait() ? 84 : 62, view.fresh ? 0 : dt);
 }
 const lookFrom = (px, py, pz, tx, ty, tz) => { camera.position.set(px, Math.max(py, floorY(px, pz)), pz); camera.up.set(0, 1, 0); camera.lookAt(tx, ty, tz); };
 function attract(a, t) { // slow orbit around the aircraft on final, framed so the menu text has room
@@ -140,8 +144,23 @@ function attract(a, t) { // slow orbit around the aircraft on final, framed so t
 function brief(a, t) { // a slow drift down the approach, looking at the runway
   const k = (t * 0.021) % 1, e = 0.5 - 0.5 * Math.cos(k * Math.PI * 2), z = lerp(1500, 700, e), x = lerp(-420, 300, e), y = Math.min(lerp(230, 150, e), world && world.env.w.ceil ? world.env.w.ceil * 0.75 : 999); lookFrom(x, y, z, 0, 0, -760); camera.rotateX((portrait() ? -11 : 0) * D2R); setFov(portrait() ? 62 : 46, 0);
 }
+// ---- tyre smoke: puffs are stamped with flight time, so a replay shows the same smoke at the same moment
+const puffs = [], pool = []; let puffTex = null;
+export const clearSmoke = () => { puffs.length = 0; };
+export function smoke(a, x, nose, k) {
+  const g = sim.P.gear.find(q => !!q.nose === !!nose && (nose || Math.sign(q.o.x) === Math.sign(x))), v = tv[3].set(x, 0, g ? g.o.z : 0).applyQuaternion(a.q).add(a.pos), n = nose ? 2 : 4; for (let i = 0; i < n; i++) puffs.push({ t: a.t + i * 0.035, x: v.x + (Math.random() - 0.5) * 0.6, z: v.z + a.vel.z * i * 0.035, vx: a.vel.x * 0.1 + (Math.random() - 0.5) * 2 + sim.windNow.x * 0.6, vz: a.vel.z * 0.13 + sim.windNow.z * 0.6, k: k * (0.7 + Math.random() * 0.5), r: Math.random() * 6 });
+  while (puffs.length > 90) puffs.shift();
+}
+function drawSmoke(t) {
+  if (!puffTex) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (let i = 0; i < 26; i++) { const an = Math.random() * 6.3, d = Math.random() * 34, r = 14 + Math.random() * 18, x = 64 + Math.cos(an) * d, y = 64 + Math.sin(an) * d, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, '#ffffff40'); q.addColorStop(1, '#ffffff00'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } puffTex = new THREE.CanvasTexture(c); for (let i = 0; i < 24; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, fog: true })); s.visible = false; scene.add(s); pool.push(s); } }
+  const light = sim.env.tod.id === 'night' ? 0.3 : 0.9, big = sim.P.kind === 'jet' ? 1 : 0.4; let i = 0; for (let j = puffs.length - 1; j >= 0 && i < pool.length; j--) { const p = puffs[j], g = t - p.t; if (g < 0 || g > 2.2) continue; const s = pool[i++], e = 1 - Math.exp(-g * 2.2), z = (0.8 + e * 5.5) * big; s.visible = true; s.position.set(p.x + p.vx * e * 0.8, z * 0.34 + e * 0.5, p.z + p.vz * e * 0.8); s.scale.set(z * 1.25, z, 1); s.material.rotation = p.r + g * 0.4; s.material.opacity = p.k * Math.min(1, g * 18) * (1 - g / 2.2) ** 1.6; s.material.color.setScalar(light); }
+  for (; i < pool.length; i++) pool[i].visible = false;
+}
 // replay: four fixed shots cut to the moment of touchdown. `s` is seconds from touchdown, `td` the touchdown point.
-export function replayShot(a, s, td) {
+export function replayShot(a, s, td, cam = 'auto') {
+  if (cam === 'follow') { const at = sim.attitude(a.q), kk = sim.P.kind === 'jet' ? 1 : 0.36, q = at.psi; lookFrom(a.pos.x + Math.sin(q) * 40 * kk - 5 * kk, a.pos.y + 7 * kk, a.pos.z + Math.cos(q) * 40 * kk, a.pos.x, a.pos.y + 1.5 * kk, a.pos.z); setFov(46, 0); return cam; }
+  if (cam === 'side') { const kk = sim.P.kind === 'jet' ? 1 : 0.36; lookFrom(a.pos.x + 44 * kk, a.pos.y + 1.5 * kk, a.pos.z - 2 * kk, a.pos.x, a.pos.y, a.pos.z); setFov(44, 0); return cam; }
+  if (cam === 'runway') { const kk = sim.P.kind === 'jet' ? 1 : 0.5, z = (td ? -td.d : -sim.AIM) - 70 * kk; lookFrom((td ? td.x : 0) + 34 * kk, 2.2, z, a.pos.x, a.pos.y, a.pos.z); setFov(clamp(2100 * kk / Math.max(30, camera.position.distanceTo(a.pos)) + 6, 9, 62), 0); return cam; }
   const P = sim.P, jet = P.kind === 'jet', k = jet ? 1 : 0.42, p = a.pos, tx = td ? td.x : 0, tz = td ? -td.d : -sim.AIM;
   if (!td) { lookFrom(p.x + 34 * k, p.y + 7 * k, p.z + 34 * k, p.x, p.y, p.z); setFov(42, 0); return 'chase'; }
   if (s < -5) { const q = p.z + (jet ? 30 : 12); lookFrom(tx - 26 * k, 5, tz + 190 * k, p.x, p.y, p.z); setFov(clamp(2400 * k / Math.max(60, camera.position.distanceTo(p)) + 8, 9, 50), 0); return 'threshold' + (q > 0 ? '' : ''); }
@@ -153,10 +172,11 @@ export let shake = true; export const setShake = v => { shake = v; };
 
 export function render(a, dt, t, o = {}) {
   const att = pose(a, dt, t); updateGuides(a, dt, t); const cp = view.mode === 'fly' && view.cockpit;
-  if (view.mode === 'fly') (cp ? cockpit : chase)(a, att, dt); else if (view.mode === 'attract') attract(a, t); else if (view.mode === 'brief') brief(a, t); else if (view.mode === 'replay') { replayShot(a, o.s, o.td); if (!view.centre) { const v = Math.tan(camera.fov * D2R / 2); portrait() ? camera.rotateX(-Math.atan(0.52 * v)) : camera.rotateY(Math.atan(0.42 * v * W / H)); } } // keep the aircraft clear of the result panel
+  if (view.mode === 'fly') (cp ? cockpit : chase)(a, att, dt); else if (view.mode === 'attract') attract(a, t); else if (view.mode === 'brief') brief(a, t); else if (view.mode === 'replay') { replayShot(a, o.s, o.td, view.centre ? view.cam : 'auto'); if (!view.centre) { const v = Math.tan(camera.fov * D2R / 2); portrait() ? camera.rotateX(-Math.atan(0.52 * v)) : camera.rotateY(Math.atan(0.42 * v * W / H)); } } // keep the aircraft clear of the result panel
   view.fresh = false; plane.visible = !cp && view.mode !== 'brief'; deck.update(dt, a, cp, quality > 0.7 ? 24 : 15);
   const vib = view.mode === 'fly' && shake ? (cp ? 0.35 : 1) * a.shake + a.jolt * 0.8 : 0;
   if (vib > 0.005) { camera.rotateX(noise(a.t * 23, 9) * vib * 0.006); camera.rotateY(noise(a.t * 19, 10) * vib * 0.004); camera.position.y += noise(a.t * 29, 11) * vib * (cp ? 0.02 : 0.12); }
+  drawSmoke(a.t);
   if (world) world.update(camera.position, a.pos, a.q, t, dt, scene.fog, sim.windNow);
   view.dip = Math.max(0, view.dip - dt * 4.5); draw();
 }

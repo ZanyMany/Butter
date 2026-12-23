@@ -81,10 +81,14 @@ export const sfx = {
   },
   reset() { this.dist = 0; this.lastSpl = 0; this.lastRev = 0; this.gearWas = this.flapWas = null; this.bolt = 0; },
   duck(sec) { if (!this.dk) return; const g = this.dk.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(0.62, t, 0.05); g.setTargetAtTime(1, t + sec, 0.25); },
-  squeal(f, dur, gain, pan) { // rubber gripping: two rough tones sliding down as the wheel catches up with the ground
-    const c = this.ctx, t = c.currentTime, g = c.createGain(), q = c.createBiquadFilter(); q.type = 'bandpass'; q.Q.value = 3.5; q.frequency.setValueAtTime(f * 1.6, t); q.frequency.exponentialRampToValueAtTime(f * 0.9, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.008); g.gain.setTargetAtTime(0.0001, t + dur * 0.35, dur * 0.2); q.connect(g).connect(this.out2(pan));
-    for (const d of [1, 1.037]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * d, t); o.frequency.exponentialRampToValueAtTime(f * d * 0.62, t + dur); o.connect(q); o.start(t); o.stop(t + dur + 0.1); }
+  squeal(f, dur, gain, pan, t0 = 0) { // rubber gripping: noise through two tight resonances that slide down as the wheel catches up, chattering as it slips and grips
+    const c = this.ctx, t = c.currentTime + t0, g = c.createGain(), n = c.createBufferSource(), am = c.createGain(), lf = c.createOscillator(), ld = c.createGain(); n.buffer = this.white; am.gain.value = 0.62; lf.type = 'triangle'; lf.frequency.setValueAtTime(74, t); lf.frequency.linearRampToValueAtTime(128, t + dur); ld.gain.value = 0.38; lf.connect(ld).connect(am.gain);
+    for (const [m, q, v] of [[1, 16, 5], [1.93, 12, 2.6], [0.55, 5, 1.6]]) { const b = c.createBiquadFilter(), bg = c.createGain(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f * m * 1.12, t); b.frequency.exponentialRampToValueAtTime(f * m * 0.74, t + dur); bg.gain.value = v; n.connect(b).connect(bg).connect(am); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.007); g.gain.setValueAtTime(Math.max(0.0002, gain), t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); am.connect(g).connect(this.out2(pan)); n.start(t, Math.random()); lf.start(t); n.stop(t + dur + 0.05); lf.stop(t + dur + 0.05);
+  },
+  body(k, small, pan, t0 = 0) { // the airframe taking the load: struts, then the fuselage ringing in its own low modes
+    const c = this.ctx, t = c.currentTime + t0, out = this.out2(pan); for (const [f, d, v] of small ? [[118, 0.16, 0.5], [196, 0.12, 0.45], [335, 0.09, 0.32], [610, 0.05, 0.16]] : [[52, 0.42, 0.6], [88, 0.3, 0.55], [147, 0.22, 0.5], [236, 0.15, 0.42], [392, 0.1, 0.24]]) { const o = c.createOscillator(), g = c.createGain(), ff = f * (0.96 + Math.random() * 0.08); o.frequency.setValueAtTime(ff * 1.25, t); o.frequency.exponentialRampToValueAtTime(ff, t + 0.05); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * k), t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g).connect(out); o.start(t); o.stop(t + d + 0.03); }
+    this.burst('lowpass', small ? 1300 : 900, 0.7, 0.07, k * 0.9, pan, t0); this.burst('bandpass', small ? 640 : 420, 1.1, small ? 0.13 : 0.24, k * 0.8, pan, t0 + 0.012);
   },
   rattle(k) { for (let i = 0, n = 3 + Math.round(k * 7); i < n; i++) this.burst('bandpass', 900 + Math.random() * 3200, 6, 0.03 + Math.random() * 0.05, k * 0.1 * Math.random(), Math.random() * 1.4 - 0.7, 0.03 + Math.random() * 0.4); }, // galley and trim after a firm one
   thunder() { const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), far = Math.random(); s.buffer = this.brown; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(420 - far * 260, t); f.frequency.exponentialRampToValueAtTime(70, t + 5); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55 - far * 0.3, t + 0.12 + far * 0.5); for (let i = 1; i < 6; i++) g.gain.linearRampToValueAtTime((0.4 - far * 0.2) * Math.random() * (1 - i / 6) + 0.01, t + i * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + 5.6); s.connect(f).connect(g).connect(this.out2(Math.random() * 1.4 - 0.7)); s.start(t, Math.random() * 2); s.stop(t + 5.8); },
@@ -104,13 +108,12 @@ export const sfx = {
   },
   wheel(i, nose, slip, sink, x) { // a tyre meets the runway: scrub chirp from spin-up, strut thump from the sink rate
     if (!this.ctx || !this.white) return;
-    const small = sim.P.kind === 'prop', pn = this.pan(x), t = this.ctx.currentTime, k = clamp(sink / 2.5, 0.06, 1) * (nose ? 0.5 : 1) * (small ? 0.45 : 1);
-    const sq = clamp(slip / 55, 0, 1) * (nose ? 0.3 : 0.75) * (small ? 0.5 : 1);
-    if (sq > 0.03) { const wet = sim.env && sim.env.w.wet; if (!wet) this.squeal((small ? 1250 : 820) * (0.93 + Math.random() * 0.14), 0.09 + slip / 420, sq * 0.34, pn); this.burst('bandpass', (small ? 2600 : 1700) + Math.random() * 500, wet ? 1 : 3, 0.1 + slip / 500, sq * 0.36, pn); this.burst('bandpass', 900 + Math.random() * 200, 2, 0.16, sq * 0.25, pn, 0.01); }
-    const hit = (0.35 + 0.65 * k) * (nose ? 0.55 : 1) * (small ? 1.9 : 1), ed = this.engD.gain; ed.cancelScheduledValues(t); ed.setTargetAtTime(0.45, t, 0.015); ed.setTargetAtTime(1, t + 0.3, 0.35); // the hit is the loudest thing in that moment
-    this.burst('lowpass', small ? 1500 : 1100, 0.8, 0.13, hit * 1.1, pn); this.burst('bandpass', small ? 700 : 480, 1.6, 0.2, hit * 1.2, pn, 0.008); this.thump(small ? 240 : 190, small ? 120 : 85, 0.14, hit * 0.55, pn); this.burst('bandpass', 2400, 0.8, 0.22, hit * 0.22, pn, 0.02);
-    this.thump(small ? 110 : 68, small ? 55 : 32, 0.22, k * 0.5, pn); if (!small && k > 0.3) { this.thump(41, 26, 0.5, k * 0.45, 0, 0.03); this.rattle(k); }
-    if (!nose) this.play('touch', (0.5 + k * 0.7) * (small ? 0.6 : 1), 0, (small ? 1.5 : 0.92) + Math.random() * 0.12, this.out2(pn));
+    const small = sim.P.kind === 'prop', pn = this.pan(x), t = this.ctx.currentTime, k = clamp(sink / 2.5, 0.06, 1) * (nose ? 0.5 : 1);
+    const spin = clamp(slip / (small ? 28 : 60), 0, 1), wet = sim.env && sim.env.w.wet, side = nose ? 0.5 : 1, ed = this.engD.gain;
+    if (!nose) { ed.cancelScheduledValues(t); ed.setTargetAtTime(0.38, t, 0.012); ed.setTargetAtTime(1, t + 0.35, 0.4); } // everything else steps back for the hit
+    if (spin > 0.08) { if (wet) this.burst('highpass', 1800, 0.5, 0.5, spin * side * 0.4, pn); else this.squeal((small ? 1180 : 760) * (0.92 + Math.random() * 0.16), (small ? 0.12 : 0.2) + spin * 0.1, spin * side * (small ? 0.4 : 0.55), pn); this.burst('bandpass', small ? 2300 : 1500, 0.9, 0.28, spin * side * 0.2, pn, 0.02); }
+    const load = (0.16 + 0.95 * clamp(sink / 2.6, 0, 1)) * side * (small ? 0.85 : 1); this.body(load, small, pn, 0.018); // a gentle one is mostly tyre, a firm one is mostly airframe
+    if (!nose) this.play('touch', (0.3 + load * 0.75) * (small ? 0.65 : 1), 0.01, (small ? 1.4 : 0.9) + Math.random() * 0.1, this.out2(pn)); if (!small && sink > 0.9) this.rattle(k);
   },
   joint(i, gs, nose, x) { // a slab joint under one axle: nose then mains give the classic "da-dum"
     if (!this.ctx || !this.white) return;
@@ -129,6 +132,9 @@ export const sfx = {
     if (!this.ready) { this.wantBoot = true; return; }
     this.wantBoot = false;
     const c = this.ctx, t = c.currentTime, L = this.loops;
+    if (sim.P.kind === 'prop') { // a light aircraft on final: the engine is already running, with no airliner systems behind it
+      for (const p of [this.gyro.g.gain, L.fan && L.fan.g.gain]) if (p) { p.cancelScheduledValues(t); p.setTargetAtTime(0, t, 0.05); } this.engHold = t; return;
+    }
     for (const n of ['eng_ext', 'eng_int', 'prop_hi', 'prop_lo', 'prop_ext']) if (L[n]) { L[n].g.gain.cancelScheduledValues(t); L[n].g.gain.setValueAtTime(0, t); }
     if (L.fan) { L.fan.g.gain.cancelScheduledValues(t); L.fan.g.gain.setValueAtTime(0, t); }
     this.engHold = t + 0.9;
@@ -143,7 +149,7 @@ export const sfx = {
     this.play('switch', 0.6, 0.7, 1.05); this.play('beep', 0.4, 1.5); this.play('beep', 0.4, 1.72);
     this.play('chime', 0.22, 2.6); // the only chime: once, when the systems come up
   },
-  touch(k, crab) { if (this.ctx && sim.P.kind !== 'prop') this.play('rollout', 0.75 + k * 0.35, 0.08); }, // per-wheel hits come from wheel()
+  touch(k) { if (this.ctx) sim.P.kind === 'prop' ? this.play('rollout', 0.3 + k * 0.2, 0.05, 1.3) : this.play('rollout', 0.75 + k * 0.35, 0.1); }, // per-wheel hits come from wheel()
   detent() { this.play('switch', 0.16, 0, 1.5); }, // a lever dropping into its notch
   clunk() { this.play('switch', 0.7); },
   gearMove() { this.play('switch', 0.7); this.play('gear', 0.8, 0.25); },
@@ -168,7 +174,8 @@ export const sfx = {
     }
     const v = a.Vias / 75, jet = sim.P.kind === 'jet', W = sim.env.w, gust = 1 + 0.35 * Math.sin(t * 0.7) * Math.sin(t * 0.43 + 1) + sim.env.turb * 0.25 * Math.sin(t * 2.3 + Math.sin(t * 1.1)), fl = a.flapPos / Math.max(1, sim.FL.length - 1);
     aim(this.room.gain, cockpit ? 0.34 : 0.05, t, 0.2); aim(this.field.gain, cockpit ? 0.02 : 0.2, t, 0.2);
-    k(this.wind, (v * v * (cockpit ? 0.02 : 0.03) + a.gearPos * 0.012 * Math.min(1, v) + a.spl * 0.04 * v + fl * v * v * 0.014) * gust);
+    const flare = a.onGround || !a.pos ? 0 : clamp(1 - (a.pos.y - sim.mainH()) / 14, 0, 1) * clamp((a.alpha - 0.05) / 0.09, 0, 1); // nose up near the ground: the air under the wing gets loud
+    k(this.wind, (v * v * (cockpit ? 0.02 : 0.03) + a.gearPos * 0.012 * Math.min(1, v) + a.spl * 0.04 * v + fl * v * v * 0.014 + flare * 0.075) * gust);
     aim(this.wind.f.frequency, (500 + v * 500) * (0.9 + 0.1 * gust), t, 0.3);
     k(this.windL, v * v * (cockpit ? 0.1 : 0.07) * gust * (jet ? 1 : 0.7), 0.25); aim(this.windL.f.frequency, 130 + v * 130, t, 0.3);
     const wet = W.rain || 0; k(this.rain, wet * (0.012 + 0.018 * Math.min(1.4, v)) * (cockpit ? 1 : 0.6), 0.4); k(this.drops, wet * (cockpit ? 0.09 + 0.1 * Math.min(1.4, v) : 0.03), 0.4); aim(this.drops.f.frequency, cockpit ? 5200 : 2600, t, 0.3);

@@ -9,26 +9,41 @@ const { ctl } = sim, keys = {};
 export const input = { act() {}, flying: () => false, typing: () => false, device: matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard' };
 const seen = d => { if (input.device !== d) { input.device = d; document.body.dataset.input = d; input.act('device', d); } };
 const inv = () => settings.invert ? -1 : 1;
-export function release() { for (const k in keys) keys[k] = false; centre(); ctl.sx = ctl.sy = ctl.ped = ctl.kx = ctl.ky = ctl.kp = ctl.kt = ctl.brake = 0; for (const f of drops) f(); freeLook.x = freeLook.y = 0; look = null; }
+export function release() { for (const k in keys) keys[k] = false; centre(); ctl.sx = ctl.sy = ctl.ped = ctl.kx = ctl.ky = ctl.kp = ctl.kt = ctl.brake = 0; for (const f of drops) f(); freeLook.x = freeLook.y = 0; look = null; mouse.armed = false; }
 const drops = [];
 
+// ---- mouse steering: the aircraft follows the cursor. The middle of the screen is neutral, so parking the cursor there holds the angle.
+// It wakes up once the cursor has been through the middle, because a flight starts with the cursor wherever the button was.
+export const mouse = { armed: false, x: 0, y: 0, vx: 0, vy: 0, fine: matchMedia('(any-pointer:fine)').matches, on: () => mouse.fine && settings.mouse && input.device === 'keyboard', R: () => Math.min(innerWidth * 0.36, innerHeight * 0.4) };
+const arrows = () => keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight;
+function steer() { if (!mouse.armed || arrows() || held.stick !== null) return; const dz = v => Math.abs(v) < 0.05 ? 0 : (v - Math.sign(v) * 0.05) / 0.95; stick.keys = false; stick.x = clamp1(dz(mouse.vx) * settings.sens); stick.y = clamp1(-dz(mouse.vy) * settings.sens); }
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || !input.flying() || !settings.mouse || look) return; if (input.device === 'touch' && (e.movementX || e.movementY)) seen('keyboard'); if (!mouse.on()) return;
+  const R = mouse.R(); mouse.x = e.clientX; mouse.y = e.clientY; const dx = (e.clientX - innerWidth / 2) / R, dy = (e.clientY - innerHeight / 2) / R; if (!mouse.armed && Math.hypot(dx, dy) < 0.22) { mouse.armed = true; for (const k in keys) keys[k] = false; ctl.kt = ctl.brake = stick.r = 0; }
+  const busy = held.thrust !== null || held.rudder !== null || (e.target.closest && e.target.closest('.sysp,.thr,.rud,.htop')); mouse.vx = busy ? 0 : clamp(dx, -1, 1); mouse.vy = busy ? 0 : clamp(dy, -1, 1); steer(); // over a button or lever the stick rests, and the angle is held
+});
+document.addEventListener('mouseleave', () => { if (mouse.armed) { mouse.vx = mouse.vy = 0; steer(); } });
+addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 2 && input.flying() && !look) look = { id: e.pointerId, x: e.clientX, y: e.clientY }; }); addEventListener('contextmenu', e => { if (input.flying()) e.preventDefault(); });
+
 // ---- keyboard
-const HOLD = /^(Arrow(Up|Down|Left|Right)|Key[WASDQEZ]|Shift(Left|Right)|Control(Left|Right)|Space)$/;
+const HOLD = /^(Arrow(Up|Down|Left|Right)|Key[WASDQEZB]|Shift(Left|Right)|Control(Left|Right)|Space)$/;
 function readKeys() {
-  const k = settings.sens, on = (...c) => c.some(x => keys[x]) ? 1 : 0; stick.keys = stick.keysR = true;
-  stick.x = (on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA')) * clamp(0.85 * k, 0, 1);
-  stick.y = (on('ArrowDown', 'KeyS') - on('ArrowUp', 'KeyW')) * clamp(0.75 * k, 0, 1) * inv();
-  stick.r = (on('KeyE') - on('KeyQ')) * 0.9; ctl.kt = on('ShiftLeft', 'ShiftRight') - on('ControlLeft', 'ControlRight', 'KeyZ'); ctl.brake = on('Space');
+  const k = settings.sens, on = (...c) => c.some(x => keys[x]) ? 1 : 0, m = mouse.on() && mouse.armed; stick.keysR = true; // with the mouse steering, W S is thrust and A D is rudder
+  if (!m || arrows()) {
+    stick.keys = true; stick.x = (on('ArrowRight', m ? '' : 'KeyD') - on('ArrowLeft', m ? '' : 'KeyA')) * clamp(0.85 * k, 0, 1);
+    stick.y = (on('ArrowDown', m ? '' : 'KeyS') - on('ArrowUp', m ? '' : 'KeyW')) * clamp(0.75 * k, 0, 1) * inv();
+  } else steer();
+  stick.r = (on('KeyE', m ? 'KeyD' : '') - on('KeyQ', m ? 'KeyA' : '')) * 0.9; ctl.kt = on('ShiftLeft', 'ShiftRight', m ? 'KeyW' : '') - on('ControlLeft', 'ControlRight', 'KeyZ', m ? 'KeyS' : ''); ctl.brake = on('Space', m ? 'KeyB' : '');
 }
-const ACT = { KeyR: 'retry', KeyT: 'at', KeyC: 'view', KeyG: 'gear', KeyF: 'flapDown', KeyV: 'flapUp', KeyP: 'pause', Escape: 'pause' };
+const ACT = { KeyR: 'retry', KeyT: 'at', KeyC: 'view', KeyM: 'mouse', KeyG: 'gear', KeyF: 'flapDown', KeyV: 'flapUp', KeyP: 'pause', Escape: 'pause' };
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || !input.flying()) { if (!e.repeat) input.act('menukey', e); return; }
   if (e.metaKey || e.altKey) return;
-  if (HOLD.test(e.code)) { e.preventDefault(); if (!e.repeat) { seen('keyboard'); keys[e.code] = true; if (ctl.at && /^(Shift|Control|KeyZ)/.test(e.code)) input.act('atOff'); readKeys(); } return; }
+  if (HOLD.test(e.code)) { e.preventDefault(); if (!e.repeat) { seen('keyboard'); keys[e.code] = true; if (ctl.at && (/^(Shift|Control|KeyZ)/.test(e.code) || (mouse.on() && mouse.armed && /^Key[WS]$/.test(e.code)))) input.act('atOff'); readKeys(); } return; }
   if (e.ctrlKey) { e.preventDefault(); return; }
   if (!e.repeat && ACT[e.code]) { e.preventDefault(); seen('keyboard'); input.act(ACT[e.code]); }
 });
-addEventListener('keyup', e => { if (keys[e.code]) { keys[e.code] = false; readKeys(); } });
+addEventListener('keyup', e => { if (keys[e.code]) { keys[e.code] = false; if (/^Arrow/.test(e.code) && !arrows() && mouse.on() && mouse.armed) steer(); readKeys(); } });
 addEventListener('blur', () => { if (input.flying()) release(); });
 // Ctrl lowers the thrust and W pushes the nose down. Browsers never let a page block Ctrl+W, so at least ask before the tab closes.
 addEventListener('beforeunload', e => { if (input.flying() && (keys.ControlLeft || keys.ControlRight)) { e.preventDefault(); e.returnValue = ''; } });
@@ -40,7 +55,7 @@ function grab(el, name, { down, move, up }) {
   const drop = () => { if (held[name] === null) return; held[name] = null; el.classList.remove('held'); up(); }; drops.push(drop);
   el.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse') seen('touch'); if (e.pointerType === 'mouse' && e.button === 2) { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; cap(el, e); return; }
-    if (held[name] !== null || e.button > 0) return; e.preventDefault(); held[name] = e.pointerId; el.classList.add('held'); cap(el, e); down(e);
+    if (held[name] !== null || e.button > 0 || (name === 'stick' && e.pointerType === 'mouse' && mouse.on())) return; e.preventDefault(); held[name] = e.pointerId; el.classList.add('held'); cap(el, e); down(e);
   });
   el.addEventListener('pointermove', e => { if (e.pointerId === held[name]) move(e); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, e => { if (e.pointerId === held[name]) drop(); });

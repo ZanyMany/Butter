@@ -41,7 +41,8 @@ Proportions come from Boeing's 737NG Airport Planning document and Airbus A320 A
 ## Controls
 
 - **Touch:** the right half of the screen is the stick, and it centres wherever the thumb lands. On the left are two separate sliders: thrust (upright, stays where it is put) and rudder (across, springs back). Each answers only to a finger that starts on it. The aircraft holds its angle when the stick is let go; nothing levels the wings for you. The panel in the middle works the flaps; flick it sideways for gear and autothrust.
-- **Keyboard:** W A S D or arrows fly, Q E rudder, Shift more thrust, Z (or Ctrl) less thrust, Space brakes, T autothrust, F / V flaps, G gear, C view, R start again, Esc or P pause. Hold the right mouse button to look around. Prefer Z over Ctrl: browsers do not let a page block Ctrl+W.
+- **Mouse:** the aircraft follows the cursor: up raises the nose, sideways banks, and the middle of the screen holds the angle. W S is thrust, A D is rudder, B brakes. M (or Settings) turns it off.
+- **Keyboard alone:** W A S D or arrows fly, Q E rudder, Shift more thrust, Z (or Ctrl) less thrust, Space brakes, T autothrust, F / V flaps, G gear, C view, R start again, Esc or P pause. Hold the right mouse button to look around. Prefer Z over Ctrl: browsers do not let a page block Ctrl+W.
 - **Gamepad:** right stick flies, left stick is rudder, triggers change the thrust, A gear, B / X flaps, Y view, LB brakes, RB autothrust, Start pauses. RC transmitters and other non-standard pads keep the mode-2 layout with an absolute throttle.
 
 ## Code
@@ -66,5 +67,7 @@ A global leaderboard is not included. [docs/leaderboard.md](docs/leaderboard.md)
 ## Credits
 
 Sounds are real recordings from [Freesound.org](https://freesound.org) released under CC0 (public domain). The spoken callouts were generated with [Flite](http://cmuflite.org) and its rms voice.
+
+The 737 cockpit panels are adapted from a photograph by Cory W. Watts, CC BY-SA 2.0. See [img/README.md](img/README.md).
 
 [three.js](https://threejs.org) r128 is included under the MIT licence. Archivo and B612 are included under the SIL Open Font License, see `fonts/`.

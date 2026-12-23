@@ -3,13 +3,13 @@ import * as stage from './world/stage.js';
 import * as sim from './core/sim.js';
 import * as game from './game.js';
 import { G, on } from './game.js';
-import { input } from './input.js';
-import { settings, today } from './state.js';
+import { input, release } from './input.js';
+import { settings, set, today } from './state.js';
 import { dateKey } from './core/challenge.js';
 import * as scr from './ui/screens.js';
 import * as hud from './ui/hud.js';
 import { tutorial } from './tutorial.js';
-import { $, $$ } from './ui/dom.js';
+import { $, $$, toast } from './ui/dom.js';
 import { sfx, buzz } from './audio.js';
 
 document.body.dataset.input = input.device;
@@ -18,7 +18,7 @@ on.result = r => scr.result(r); on.frame = dt => tutorial.frame(dt);
 input.act = (a, e) => {
   const c = sim.ctl; if (a === 'pause') scr.pause(); else if (a === 'back') scr.back(); else if (a === 'menukey') { if (e.code === 'Escape' || (e.code === 'KeyP' && scr.current === 'fly' && scr.busy())) { e.preventDefault(); scr.back(); } else if ((e.code === 'Enter' || e.code === 'Space') && document.activeElement === document.body) { const g = $('.dlg .go') || $('#ui .go'); if (g) { e.preventDefault(); g.click(); } } else if (e.code === 'KeyR' && scr.current === 'result' && !scr.busy()) scr.retry(); }
   else if (a === 'detent') { sfx.detent(); buzz(6, 0.15); } else if (a === 'focus') { const box = $$('.dlg').pop() || $('#ui'), l = $$('button:not([disabled]),input,summary', box).filter(x => x.offsetParent), i = l.indexOf(document.activeElement); if (l.length) { const n = l[(i + e + l.length) % l.length]; n.focus(); n.scrollIntoView({ block: 'nearest' }); } } else if (a === 'press') { const f = document.activeElement; if (f && f !== document.body) f.click(); }
-  else if (game.live()) { if (a === 'retry') scr.retry(); else if (a === 'view') game.toggleView(); else if (a === 'at') game.setAT(!c.at); else if (a === 'atOff') game.setAT(false); else if (a === 'gear') game.gear(); else if (a === 'flapDown') game.flap(1); else if (a === 'flapUp') game.flap(-1); }
+  else if (game.live()) { if (a === 'mouse') { set({ mouse: !settings.mouse }); sim.ctl.sx = sim.ctl.sy = 0; release(); toast(settings.mouse ? 'Mouse steering on' : 'Mouse steering off'); } else if (a === 'retry') scr.retry(); else if (a === 'view') game.toggleView(); else if (a === 'at') game.setAT(!c.at); else if (a === 'atOff') game.setAT(false); else if (a === 'gear') game.gear(); else if (a === 'flapDown') game.flap(1); else if (a === 'flapUp') game.flap(-1); }
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) scr.pause(); else newDay(); });
 addEventListener('resize', () => { stage.resize(); if (G.result && G.result.redraw && scr.current === 'result') G.result.redraw(); });

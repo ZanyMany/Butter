@@ -5,7 +5,7 @@ import * as sim from '../core/sim.js';
 import * as stage from '../world/stage.js';
 import * as game from '../game.js';
 import { G, on } from '../game.js';
-import { bindStick, bindThrust, bindRudder, leverPos, LEVER, input } from '../input.js';
+import { mouse, bindStick, bindThrust, bindRudder, leverPos, LEVER, input } from '../input.js';
 import { stick } from '../stick.js';
 import { settings } from '../state.js';
 import { fmt } from '../core/scoring.js';
@@ -26,6 +26,7 @@ export function build() {
   <div class="call" id="call" aria-hidden="true"></div><div class="warn" id="warn" role="alert" hidden></div><div class="caut" id="caut" hidden></div><div class="coach glass" id="coach" aria-live="polite" hidden></div>
   <canvas class="adi" id="adi" width="168" height="168"></canvas>
   <div class="ctls"><div class="thr" id="thr" aria-label="Thrust lever"><u id="thrN"></u><i id="thrL"></i></div><b class="thrt" id="n1"></b><div class="rud" id="rudz" aria-label="Rudder"><s></s><i id="rud"></i></div></div>
+  <div class="mz" id="mz" hidden><i></i><b id="mzd"></b><span id="mzt">Move the mouse here to take control</span></div>
   <div class="base" id="base" aria-hidden="true"><i></i></div>
   <div class="sysp glass" id="sysp"><div class="tabs" id="tabs"><button data-p="flaps" aria-label="Flaps"></button><button data-p="gear" aria-label="Gear"></button><button data-p="at" aria-label="Autothrust"></button></div><div class="pgs"><div id="pgs">
     <div class="pg2"><button class="big2" data-a="flapUp" aria-label="Flaps up">−</button><div class="fl"><b id="flapN"></b><div id="flapS"></div></div><button class="big2" data-a="flapDown" aria-label="Flaps down">+</button></div>
@@ -74,6 +75,7 @@ export function update(a, dt) {
   put('flapN', FL[a.flap].n === '0' || FL[a.flap].n === 'UP' ? 'Up' : 'Flaps ' + FL[a.flap].n); if (memo.fs !== a.flap + '|' + a.flapPos.toFixed(2)) { memo.fs = a.flap + '|' + a.flapPos.toFixed(2); [...q.flapS.children].forEach((e, i) => { e.className = i === a.flap ? 'sel' : ''; e.style.setProperty('--f', clamp(a.flapPos - i + 1, 0, 1)); }); }
   const need = /GEAR/.test((w || '') + (c || '')) && gu ? 'gear' : /FLAP/.test((w || '') + (c || '')) ? 'flaps' : ''; if (need !== nudged) { nudged = need; if (need) turn(need, true); } // a warning brings up the system it is about
   sty('rud', 'transform', `translateX(${((q.rudz.clientWidth / 2 - 30) * clamp(stick.busyR ? stick.dr : sim.ctl.ped + sim.ctl.kp, -1, 1)).toFixed(1)}px)`); if (!cp && !expert) adi(att);
+  { const on = mouse.on() && !a.crashed && (mouse.armed || !a.td); vis('mz', on); if (on) { cls('mz', 'armed', mouse.armed); if (mouse.armed) sty('mzd', 'transform', `translate(${mouse.x - innerWidth / 2}px,${mouse.y - innerHeight / 2}px)`); } root.classList.toggle('steer', on && mouse.armed); }
   // written hints, off unless asked for
   if (!G.tutorial) { const m = settings.hints && G.level === 'assisted' && !w ? coach(a, att, G.env) : null, t = m ? m.t : ''; coachAge += dt; if (t !== coachMsg && (coachAge > 1.1 || (m && m.hot))) { coachMsg = t; coachAge = 0; vis('coach', !!t); if (t) { put('coach', t); cls('coach', 'hot', !!m.hot); } } }
   void pad3;

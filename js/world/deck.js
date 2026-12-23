@@ -2,6 +2,7 @@
 import THREE from '../three.js';
 import { D2R, KT, FPM, FT, clamp, lerp } from '../core/math.js';
 import * as sim from '../core/sim.js';
+import { build737, SCREENS, SCREEN_K, SCREEN_Y, MCP } from './deck737.js';
 
 const FONT = 'B612, "Helvetica Neue", Arial, sans-serif', GRN = '#5fe39a', CYN = '#5fd4ff', AMB = '#ffb03a', MAG = '#ff7ad9', WHT = '#f1f4f7';
 export function buildDeck(camera) {
@@ -9,27 +10,33 @@ export function buildDeck(camera) {
   const lit = [], L = (c, glow = 0.1) => { const m = new THREE.MeshLambertMaterial({ color: c }); lit.push([m, new THREE.Color(c), glow]); return m; };
   const box = (g, w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
   const slab = (g, pts, depth, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const s = new THREE.Shape(); pts.forEach((p, i) => i ? s.lineTo(...p) : s.moveTo(...p)); const o = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2 }), m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
-  const screen = (g, w, h, x, y, z, rx, px, bezel) => {
+  const screen = (g, w, h, x, y, z, rx, px, bezel, clear) => {
     const cv = document.createElement('canvas'); cv.width = px; cv.height = Math.round(px * h / w); const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-    if (bezel) box(g, w + 0.022, h + 0.022, 0.012, bezel, x, y, z - 0.008, rx);
-    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, fog: false })); o.position.set(x, y, z); o.rotation.x = rx; g.add(o);
-    return { cv, g: cv.getContext('2d'), tex, k: px / 512, W: 512, H: 512 * h / w };
+    const bz = bezel ? box(g, w + 0.022, h + 0.022, 0.012, bezel, x, y, z - 0.008, rx) : null;
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, fog: false, transparent: !!clear })); o.position.set(x, y, z); o.rotation.x = rx; g.add(o);
+    return { o, bz, cv, g: cv.getContext('2d'), tex, k: px / 512, W: 512, H: 512 * h / w };
   };
   const rod = (g, r, len, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); g.add(o); return o; };
   // ---- airliner: captain's seat, centreline 0.53 m to the right
   const jet = new THREE.Group(); root.add(jet);
   const shade = L(0x202227, 0.04), pnl = L(0x474c55, 0.16), frm = L(0x2a2d33, 0.05), bez = L(0x17191d, 0.05), knob = L(0x0f1013, 0.1), trim = L(0x5c626c, 0.12);
-  box(jet, 2.5, 0.03, 0.34, shade, 0.5, -0.243, -1.12, 0.1); { const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.5, 12), shade); lip.rotation.z = Math.PI / 2; lip.position.set(0.5, -0.264, -0.955); jet.add(lip); }
-  box(jet, 0.66, 0.058, 0.03, bez, 0.53, -0.258, -0.945, -0.1); const mcp = screen(jet, 0.46, 0.036, 0.53, -0.257, -0.927, -0.1, 512, bez); for (let i = 0; i < 3; i++) { const k = rod(jet, 0.009, 0.02, knob, 0.53 + (i - 1) * 0.153 + 0.052, -0.283, -0.926, Math.PI / 2); k.rotation.x = Math.PI / 2 - 0.1; }
-  box(jet, 3.2, 0.62, 0.03, pnl, 0.5, -0.57, -1.165, -0.2);
-  box(jet, 0.03, 0.7, 1.7, frm, -0.78, -0.6, -0.45); box(jet, 0.03, 0.7, 1.7, frm, 1.84, -0.6, -0.45);
-  slab(jet, [[-0.024, -0.42], [0.024, -0.42], [0.017, 0.36], [-0.017, 0.36]], 0.03, frm, 0.53, 0.14, -1.08);
-  box(jet, 2.6, 0.09, 0.3, frm, 0.5, 0.525, -0.98, 0.35); box(jet, 0.06, 0.95, 0.06, frm, -0.64, 0.1, -0.9, 0.1, 0, -0.3); box(jet, 0.06, 0.95, 0.06, frm, 1.7, 0.1, -0.9, 0.1, 0, 0.3); box(jet, 0.07, 0.05, 1.3, frm, -0.77, -0.235, -0.35);
+  const bus = new THREE.Group(), b73 = new THREE.Group(); jet.add(bus, b73);
+  box(bus, 2.5, 0.03, 0.34, shade, 0.5, -0.243, -1.12, 0.1); { const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.5, 12), shade); lip.rotation.z = Math.PI / 2; lip.position.set(0.5, -0.264, -0.955); bus.add(lip); }
+  box(bus, 0.66, 0.058, 0.03, bez, 0.53, -0.258, -0.945, -0.1); const mcp = screen(bus, 0.46, 0.036, 0.53, -0.257, -0.927, -0.1, 512, bez); for (let i = 0; i < 3; i++) { const k = rod(bus, 0.009, 0.02, knob, 0.53 + (i - 1) * 0.153 + 0.052, -0.283, -0.926, Math.PI / 2); k.rotation.x = Math.PI / 2 - 0.1; }
+  box(bus, 3.2, 0.62, 0.03, pnl, 0.5, -0.57, -1.165, -0.2);
+  box(bus, 0.03, 0.7, 1.7, frm, -0.78, -0.6, -0.45); box(bus, 0.03, 0.7, 1.7, frm, 1.84, -0.6, -0.45);
+  slab(bus, [[-0.024, -0.42], [0.024, -0.42], [0.017, 0.36], [-0.017, 0.36]], 0.03, frm, 0.53, 0.14, -1.08);
+  box(bus, 2.6, 0.09, 0.3, frm, 0.5, 0.525, -0.98, 0.35); box(bus, 0.06, 0.95, 0.06, frm, -0.64, 0.1, -0.9, 0.1, 0, -0.3); box(bus, 0.06, 0.95, 0.06, frm, 1.7, 0.1, -0.9, 0.1, 0, 0.3); box(bus, 0.07, 0.05, 1.3, frm, -0.77, -0.235, -0.35);
   const sc = [-0.135, 0.187, 0.522].map(x => screen(jet, 0.29, 0.29, x, -0.486, -1.108, -0.2, 640, bez));
+  const canvasMat = (cv, glow) => { const m = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) }); m.map.anisotropy = 4; m.emissiveMap = m.map; lit.push([m, new THREE.Color(0xffffff), glow]); return m; };
+  const photo = (n, glow) => { const m = new THREE.MeshLambertMaterial({ color: 0xffffff }); m.map = m.emissiveMap = new THREE.TextureLoader().load(new URL('../../img/' + n, import.meta.url).href); m.map.anisotropy = 8; m.map.minFilter = THREE.LinearFilter; m.map.generateMipmaps = false; lit.push([m, new THREE.Color(0xffffff), glow]); return m; };
+  const ng = build737(b73, { mat: canvasMat, photo, box, rod, screen, tilt: -0.2 }); const busY = sc[0].o.position.y, busZ = sc[0].o.position.z, ngY = -0.57 + SCREEN_Y * 0.98 + 0.1987 * 0.06, ngZ = -1.165 - SCREEN_Y * 0.1987 + 0.98 * 0.06;
+  for (const i of [0, 1]) { const o = new THREE.Mesh(sc[i].o.geometry, sc[i].o.material); o.position.set(SCREENS[4 - i], ngY, ngZ); o.scale.setScalar(SCREEN_K); o.rotation.copy(sc[i].o.rotation); b73.add(o); }
+  const busX = sc.map(q => q.o.position.x);
   const ped = new THREE.Group(); ped.position.set(0.53, -0.62, -0.86); jet.add(ped); box(ped, 0.3, 0.16, 0.42, pnl, 0, -0.07, 0.04, 0.14); for (const x of [-0.075, 0, 0.075]) box(ped, 0.006, 0.012, 0.2, knob, x, 0.022, 0.0, 0.14);
   const levers = [-0.036, 0.036].map(x => { const g = new THREE.Group(); g.position.set(x, -0.04, 0.02); ped.add(g); box(g, 0.016, 0.13, 0.016, trim, 0, 0.07, 0); box(g, 0.056, 0.03, 0.034, L(0xd9d5cb, 0.12), 0, 0.142, 0); return g; });
   const mkYoke = (parent, x, y, z, s, m) => { const col = new THREE.Group(); col.position.set(x, y, z); parent.add(col); rod(col, 0.02 * s, 0.3, m, 0, -0.02, -0.14, Math.PI / 2 - 0.25); const w = new THREE.Group(); col.add(w); box(w, 0.1 * s, 0.05 * s, 0.03, m, 0, 0, 0); for (const sd of [-1, 1]) { rod(w, 0.0125 * s, 0.1 * s, m, sd * 0.09 * s, -0.012 * s, 0, 0, Math.PI / 2 + sd * 0.25); rod(w, 0.0145 * s, 0.125 * s, m, sd * 0.14 * s, 0.045 * s, 0, 0, sd * 0.12); } return { col, w, z, y }; };
-  const yoke737 = mkYoke(jet, -0.02, -0.605, -0.84, 1.05, L(0x35383e, 0.12));
+  const yoke737 = mkYoke(jet, -0.02, -0.605, -0.84, 1.05, L(0x222427, 0.12));
   const stick = new THREE.Group(); stick.position.set(-0.5, -0.5, -0.72); jet.add(stick); box(jet, 0.2, 0.05, 0.3, pnl, -0.52, -0.53, -0.7); rod(stick, 0.012, 0.08, knob, 0, 0.03, 0); rod(stick, 0.019, 0.075, L(0x35383e, 0.12), 0, 0.1, 0);
   // ---- Cessna: left seat, wing overhead, cowling ahead
   const ga = new THREE.Group(); root.add(ga); const crm = L(0x8f8674, 0.12), dkp = L(0x35322d, 0.12), cowl = L(0xe9e8e2, 0);
@@ -93,6 +100,11 @@ export function buildDeck(camera) {
     line(g, 20, 404, 492, 404); g.strokeStyle = '#2c343d'; g.textAlign = 'left'; font(g, 19); const rows = [a.spl > 0.1 ? ['SPOILERS OUT', GRN] : a.splArmed ? ['SPOILERS ARMED', CYN] : null, a.abrake ? ['AUTOBRAKE', GRN] : null, sim.ctl.brake ? ['BRAKES', GRN] : null, sim.ctl.at ? [P.id === 'a320' ? 'A/THR' : 'A/T ARM', GRN] : null, sim.warnText ? [sim.warnText, '#ff4a3a'] : sim.cautText ? [sim.cautText, AMB] : null].filter(Boolean); rows.slice(0, 4).forEach(([t, c], i) => { g.fillStyle = c; g.fillText(t, 40 + (i % 2) * 230, 436 + (i >> 1) * 36); }); s.tex.needsUpdate = true;
   }
   function mcpDraw(s, a, d) { const g = begin(s, '#0a0705'); font(g, 25, 700); g.textAlign = 'right'; const cell = (l, v, x) => { g.fillStyle = '#9aa3ad'; font(g, 14); g.textAlign = 'left'; g.fillText(l, x, 20); g.fillStyle = '#ffc37d'; font(g, 26, 700); g.textAlign = 'right'; g.fillText(v, x + 140, 21); }; cell('SPD', sim.ctl.at ? Math.round(d.vapp) : '---', 14); cell('CRS', pad3(sim.env.rwyHdg), 184); cell('V/S', (d.fpm < 0 ? '−' : '+') + String(Math.abs(Math.round(d.fpm / 50) * 50)).padStart(4, '0'), 354); s.tex.needsUpdate = true; }
+  function mcp737(a, d) { // the numbers in the autopilot panel windows
+    const s = ng.digits, g = s.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, s.W, s.H); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = '#f7f5ea'; font(g, 31, 700); const crs = pad3(sim.env.rwyHdg); for (const [k, v] of [['crs', crs], ['spd', Math.round(d.vapp)], ['hdg', crs], ['alt', '3000'], ['vs', d.ils ? '' : (d.fpm < 0 ? '-' : '+') + String(Math.abs(Math.round(d.fpm / 50) * 50)).padStart(4, '0')], ['crs2', crs]]) { const [x, w, y] = MCP.win[k]; g.fillText(v, x + w / 2 - 5, y + 1); }
+    if (sim.ctl.at) { g.fillStyle = '#5dff8e'; g.fillRect(474, 139, 32, 4); } s.tex.needsUpdate = true;
+  }
+  function standby(s, a, att, d) { const g = begin(s); horizon(g, 230, 270, 300, 380, att, 7); g.fillStyle = '#ffd35c'; g.fillRect(120, 267, 70, 8); g.fillRect(270, 267, 70, 8); g.fillStyle = '#000a'; g.fillRect(0, 60, 86, 420); g.fillRect(400, 60, 112, 420); g.fillStyle = WHT; font(g, 46, 700); g.textAlign = 'center'; g.fillText(Math.round(d.kt), 48, 270); font(g, 38, 700); g.fillText(Math.round(d.msl / 20) * 20, 452, 270); s.tex.needsUpdate = true; }
   function sixPack(s, a, att, d) {
     const g = begin(s, '#2b2824'), r = 62, cols = [78, 214, 350], rows = [74, 222];
     const dial = (cx, cy, rr = r) => { g.fillStyle = '#111215'; g.beginPath(); g.arc(cx, cy, rr + 5, 0, 7); g.fill(); g.fillStyle = '#08090b'; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill(); };
@@ -111,7 +123,7 @@ export function buildDeck(camera) {
 
   let acc = 1, kind = 'jet', id = 'a320';
   return { root,
-    select(p) { id = p; kind = p === 'c172' ? 'ga' : 'jet'; jet.visible = kind === 'jet'; ga.visible = kind === 'ga'; yoke737.col.visible = p === 'b738'; stick.visible = p === 'a320'; acc = 1; },
+    select(p) { id = p; kind = p === 'c172' ? 'ga' : 'jet'; jet.visible = kind === 'jet'; ga.visible = kind === 'ga'; yoke737.col.visible = p === 'b738'; stick.visible = p === 'a320'; bus.visible = p !== 'b738'; b73.visible = p === 'b738'; sc.forEach((q, i) => { const n = p === 'b738'; q.bz.visible = !n; q.o.position.set(n ? SCREENS[i] : busX[i], n ? ngY : busY, n ? ngZ : busZ); q.o.scale.setScalar(n ? SCREEN_K : 1); }); acc = 1; },
     light(dark, sunny) { for (const [m, c, glow] of lit) { m.color.copy(c).multiplyScalar(dark ? 0.22 : 1); m.emissive.copy(c).multiplyScalar(dark ? glow * 1.5 : 0.05).multiply(new THREE.Color(dark ? 0xffd9b0 : 0xffffff)); } },
     update(dt, a, show, rate = 24) {
       root.visible = show; if (!show) return; const c = sim.ctl, sx = clamp(c.sx + c.kx, -1, 1), sy = clamp(c.sy + c.ky, -1, 1), e = 1 - Math.exp(-dt * 14);
@@ -120,6 +132,6 @@ export function buildDeck(camera) {
       const att = sim.attitude(a.q), hdg = ((sim.env.rwyHdg - att.psi / D2R) % 360 + 360) % 360, trk = ((sim.env.rwyHdg - Math.atan2(-a.vel.x, -a.vel.z) / D2R) % 360 + 360) % 360, elev = sim.env.ap ? sim.env.ap.elev : 0;
       const d = { kt: a.Vias * KT, fpm: a.vel.y * FPM, ra: Math.max(0, (a.pos.y - sim.mainH()) * FT), msl: Math.max(0, a.pos.y - sim.mainH()) * FT + elev, elev, hdg, trk: a.vel.x ** 2 + a.vel.z ** 2 > 4 ? trk : hdg, psi: att.psi, vapp: sim.VAPP[a.flap] * KT, vs1: sim.vstall(a.flap) * KT, vfe: sim.FL[a.flap].vfe, gsk: Math.hypot(a.vel.x, a.vel.z) * KT, dist: Math.hypot(a.pos.x, a.pos.z), law: (c.law === 'fbw' ? 'fbw' : sim.P.law) === 'fbw' ? 'FBW' : 'DIRECT',
         ball: a.beta * 5, ...sim.ils() };
-      if (kind === 'ga') sixPack(six, a, att, d); else { pfd(sc[0], a, att, d); nd(sc[1], a, d); ew(sc[2], a); mcpDraw(mcp, a, d); }
+      if (kind === 'ga') sixPack(six, a, att, d); else { pfd(sc[0], a, att, d); nd(sc[1], a, d); ew(sc[2], a); if (id === 'b738') { mcp737(a, d); standby(ng.isfd, a, att, d); ng.update(a, sim.warnText, sim.cautText); } else mcpDraw(mcp, a, d); }
     } };
 }
