@@ -13,7 +13,8 @@ export function read(p) {
   const ps = isPS(p.id || ''), v = b => b ? Math.max(b.value || 0, b.pressed ? 1 : 0) : 0, b = new Array(18).fill(0), ax = i => p.axes[i] || 0;
   // a trigger is analogue: a light squeeze already counts as pressed, so its value is used when there is one
   const trig = q => q ? q.value > 0 ? q.value : q.pressed ? 1 : 0 : 0;
-  if (p.mapping === 'standard') { for (let i = 0; i < 18; i++) b[i] = i === 6 || i === 7 ? trig(p.buttons[i]) : v(p.buttons[i]); return { kind: 'std', ps, axes: [0, 1, 2, 3].map(ax), b }; }
+  if (p.mapping === 'standard' || (ps && p.axes.length < 6) || (p.axes.length === 4 && p.buttons.length >= 16)) { // some browsers use the standard order without saying so
+    for (let i = 0; i < 18; i++) b[i] = i === 6 || i === 7 ? trig(p.buttons[i]) : v(p.buttons[i]); return { kind: 'std', ps, axes: [0, 1, 2, 3].map(ax), b }; }
   if (ps && p.axes.length >= 6 && p.buttons.length >= 13) { // a browser that does not know the pad hands it over unsorted
     RAW.forEach((to, i) => { b[to] = v(p.buttons[i]); }); for (const [t, a, i] of [[6, 3, 6], [7, 4, 7]]) b[t] = p.buttons[i] && p.buttons[i].pressed ? clamp((ax(a) + 1) / 2, 0, 1) : 0; // a resting trigger reads 0 until it is first touched, so the button decides
     if (p.axes.length > 9 && ax(9) >= -1.01 && ax(9) <= 1.01 && ax(9) !== 0) for (const i of HAT[Math.round((ax(9) + 1) * 3.5) % 8]) b[i] = 1;

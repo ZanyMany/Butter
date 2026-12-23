@@ -4,7 +4,7 @@ import * as sim from './core/sim.js';
 import { settings } from './state.js';
 import { freeLook } from './world/stage.js';
 import { stick, centre } from './stick.js';
-import { read, dead, edges } from './pad.js';
+import { read, dead, edges, NAMES } from './pad.js';
 
 const { ctl } = sim, keys = {};
 export const input = { act() {}, flying: () => false, typing: () => false, pad: 'ps', device: matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard' };
@@ -96,6 +96,13 @@ for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e =
 const pad = { i: null, fly: null, at: 0, t: 0, held: false, rud: false, kt: false, brk: false, look: false, lt: null, rep: 0, dir: 0, e: edges() };
 const lively = r => r.b.some(v => v > 0.5) || r.axes.some(v => Math.abs(v) > 0.45);
 export function padLost(i) { if (pad.i !== i) return false; pad.i = null; Object.assign(pad, { held: false, rud: false, kt: false, brk: false, look: false, lt: null }); pad.e = edges(); const f = input.flying() && input.device === 'gamepad'; if (f) release(); return f; }
+// what the browser can see right now, in words, for the settings screen
+export function padStatus() {
+  if (!navigator.getGamepads) return 'This browser cannot use controllers.'; let l = []; try { l = [...navigator.getGamepads()].filter(p => p && p.connected !== false); } catch (e) { return 'This browser is blocking controllers on this page.'; }
+  if (!l.length) return 'No controller found yet. Press any button on it.'; const p = l.find(q => q.index === pad.i) || l[0], r = read(p), n = NAMES[r.ps ? 'ps' : 'xbox'], dpad = { 12: 'D-pad up', 13: 'D-pad down', 14: 'D-pad left', 15: 'D-pad right', 10: 'L3', 17: 'Touchpad' };
+  const on = r.b.map((v, i) => v > 0.3 ? n[i] || dpad[i] || 'Button ' + i : '').filter(Boolean); if (Math.hypot(r.axes[0], r.axes[1]) > 0.3) on.push('Left stick'); if (Math.hypot(r.axes[2], r.axes[3]) > 0.3) on.push('Right stick');
+  return (r.ps ? 'PlayStation controller' : 'Controller') + ' connected. ' + (on.length ? on.join(', ') : 'Press something to test it.');
+}
 export function pollPad() {
   let list = []; try { list = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch (e) {} list = list.filter(p => p && p.connected !== false && p.axes.length >= 4);
   let p = list.find(q => q.index === pad.i); // the pad in use, unless it is resting and another one is picked up
@@ -104,7 +111,7 @@ export function pollPad() {
   const woke = pad.fly === null; if (flying !== pad.fly) { pad.fly = flying; pad.at = now; pad.dir = 0; pad.e.block(); } const { down, hit } = pad.e.step(r.b); if (lively(r)) seen('gamepad');
   if (!flying && woke && lively(r)) input.act('focus', 0); // browsers hide a controller until a button is pressed: that press shows where the focus is
   if (!flying) { // menus: d-pad or left stick moves the focus, bottom button selects, right button goes back
-    if (now - pad.at < 450) return; const x = (down[15] ? 1 : 0) - (down[14] ? 1 : 0) || (Math.abs(r.axes[0]) > 0.6 ? Math.sign(r.axes[0]) : 0), y = (down[13] ? 1 : 0) - (down[12] ? 1 : 0) || (Math.abs(r.axes[1]) > 0.6 ? Math.sign(r.axes[1]) : 0), d = y ? y * 2 : x;
+    if (now - pad.at < 450) return; const x = (down[15] ? 1 : 0) - (down[14] ? 1 : 0) || (Math.abs(r.axes[0]) > 0.6 && !(document.activeElement && document.activeElement.type === 'range') ? Math.sign(r.axes[0]) : 0), y = (down[13] ? 1 : 0) - (down[12] ? 1 : 0) || (Math.abs(r.axes[1]) > 0.6 ? Math.sign(r.axes[1]) : 0), d = y ? y * 2 : x;
     if (d && (d !== pad.dir || now > pad.rep)) { pad.rep = now + (d !== pad.dir ? 380 : 110); input.act(y ? 'focus' : 'side', y || x); } pad.dir = d; if (hit[0]) input.act('press'); if (hit[1] || hit[9]) input.act('back'); return;
   }
   const std = r.kind === 'std', [sx, sy] = std ? dead(r.axes[0], r.axes[1]) : dead(r.axes[2], r.axes[3]), rud = std ? down[7] - down[6] : dead(r.axes[0], 0)[0], moving = !!(sx || sy);

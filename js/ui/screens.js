@@ -13,7 +13,7 @@ import { settings, set, rec, persist, reload, today, longDate, shortDate, LEVEL 
 import { sfx } from '../audio.js';
 import * as share from '../share.js';
 import { TIER_C, rows, strip } from '../share.js';
-import { input } from '../input.js';
+import { input, padStatus } from '../input.js';
 import { NAMES } from '../pad.js';
 import { tutorial, lessonEnv, lessonOpts } from '../tutorial.js';
 import * as hud from './hud.js';
@@ -90,11 +90,11 @@ export function pause() {
 }
 
 // ---- settings
-const padKeys = () => { const n = NAMES[input.pad], k = (a, b) => `<dt>${a.map(x => `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${b}</dd>`; return `<dl class="keys">${k(['Left stick'], 'Fly. Pull back to raise the nose')}${k(['Right stick'], 'Look around')}${k([n[6], n[7]], 'Rudder, left and right')}${k([n[0]], 'More thrust')}${k([n[1]], 'Less thrust, then reverse on the runway')}${k([n[2]], 'Brakes')}${k([n[4], n[5]], 'Flaps up, flaps down')}${k([n[3]], 'Landing gear')}${k(['D-pad up', n[11]], 'Change view')}${k(['D-pad left'], 'Autothrust')}${k([n[8]], 'Start again')}${k([n[9]], 'Pause')}</dl><p class="note" style="margin-top:10px">Connect it by Bluetooth or cable, then press any button.</p>`; };
+const padKeys = () => { const n = NAMES[input.pad], k = (a, b) => `<dt>${a.map(x => `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${b}</dd>`; return `<dl class="keys">${k(['Left stick'], 'Fly. Pull back to raise the nose')}${k(['Right stick'], 'Look around')}${k([n[6], n[7]], 'Rudder, left and right')}${k([n[0]], 'More thrust')}${k([n[1]], 'Less thrust, then reverse on the runway')}${k([n[2]], 'Brakes')}${k([n[4], n[5]], 'Flaps up, flaps down')}${k([n[3]], 'Landing gear')}${k(['D-pad up', n[11]], 'Change view')}${k(['D-pad left'], 'Autothrust')}${k([n[8]], 'Start again')}${k([n[9]], 'Pause')}</dl><p class="note" style="margin-top:10px">On iPhone and iPad, pair it in Settings, Bluetooth. A cable may only charge it.</p>`; };
 export function settingsDlg() {
   const v = settings.vol, sl = (k, n) => `<div class="sl"><label for="v-${k}">${n}</label><input type="range" id="v-${k}" min="0" max="100" value="${Math.round(v[k] * 100)}" data-vol="${k}"><output>${Math.round(v[k] * 100)}%</output></div>`, sw = (k, n, t) => `<button class="sw" role="switch" aria-checked="${settings[k]}" data-sw="${k}"><span>${n}${t ? `<small>${t}</small>` : ''}</span><i></i></button>`;
   const key = (a, b) => `<dt>${a.split(' ').map(x => x === 'or' || x === 'and' ? x : `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${b}</dd>`, dev = input.device;
-  const d = dialog(`${dtop('Settings')}<div class="group"><div class="f"><span>Flying mode</span>${seg('level', Object.entries(LEVEL).map(([k, x]) => [k, x.n]), G.phase === 'fly' ? G.level : settings.level)}<small id="lvs">${LEVEL[settings.level].line}</small></div>
+  const d = dialog(`${dtop('Settings')}<p class="note" id="padst" style="margin:0 0 14px"></p><div class="group"><div class="f"><span>Flying mode</span>${seg('level', Object.entries(LEVEL).map(([k, x]) => [k, x.n]), G.phase === 'fly' ? G.level : settings.level)}<small id="lvs">${LEVEL[settings.level].line}</small></div>
   <div class="sl"><label for="sens">Sensitivity</label><input type="range" id="sens" min="50" max="160" step="5" value="${Math.round(settings.sens * 100)}"><output>${Math.round(settings.sens * 100)}%</output></div>${sw('hints', 'Hints while flying', 'Assisted mode. Short written tips on the approach.')}${matchMedia('(any-pointer:fine)').matches ? sw('mouse', 'Mouse steering', 'The aircraft follows the cursor. W S is thrust, A D is rudder. M switches it while flying.') : ''}${sw('invert', 'Invert pitch', 'Up on the stick raises the nose.')}${sw('autothrust', 'Start with autothrust on', 'Jets only. It holds the approach speed for you.')}</div>
   <div class="group"><h3>Sound</h3>${sw('sound', 'Sound')}${sl('master', 'Overall')}${sl('engine', 'Engines')}${sl('effects', 'Effects')}${sl('voice', 'Callouts')}${sl('ui', 'Interface')}</div>
   <div class="group"><h3>Picture</h3><div class="f"><span>Look</span>${seg('look', [['film', 'Film'], ['clean', 'Clean'], ['retro', 'Retro']], settings.look)}</div><div class="f"><span>Detail</span>${seg('quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], settings.quality)}<small>Auto lowers the resolution when frames get slow. Scenery detail changes on the next flight.</small></div><div class="f"><span>Start each flight in</span>${seg('view', [['chase', 'Chase view'], ['cockpit', 'Cockpit']], settings.view)}</div>${sw('shake', 'Camera shake')}${sw('haptics', 'Vibration', 'On touchdown, where the device supports it.')}</div>
@@ -104,6 +104,7 @@ export function settingsDlg() {
   d.oninput = e => { const r = e.target; if (r.type !== 'range') return; paint(r); r.nextElementSibling.textContent = r.value + '%'; if (r.dataset.vol) { sfx.start(); set({ vol: { [r.dataset.vol]: r.value / 100 } }); } else set({ sens: r.value / 100 }); }; d.onchange = e => { if (e.target.dataset.vol) sfx.tap(); };
   d.onclick = e => { const pr = e.target.closest('[data-pr]'); if (pr) { closeAll(); GO[pr.dataset.pr](); return; } if (e.target.closest('[data-x]')) return close(); const w = e.target.closest('[data-sw]'), b = e.target.closest('[data-seg] [data-v]'); if (w) { const k = w.dataset.sw; set({ [k]: !settings[k] }); w.setAttribute('aria-checked', settings[k]); sfx.start(); sfx.tap(); }
     if (b) { const k = b.parentNode.dataset.seg, x = b.dataset.v; press(b.parentNode, x); set({ [k]: x }); sfx.start(); sfx.tap(); if (k === 'quality') stage.setQuality(x); if (k === 'level') { $('#lvs').textContent = LEVEL[x].line; if (G.phase === 'fly') { game.applyLevel(x); hud.started(); } } } };
+  const ps = $('#padst', d), tick = () => { const t = padStatus(); if (ps.textContent !== t) ps.textContent = t; }; tick(); const tm = setInterval(() => ps.isConnected ? tick() : clearInterval(tm), 120);
   if (current === 'home' || current === 'brief') d.cleanup = null; const lv = settings.level; d.onclose = () => { if (current === 'brief' && settings.level !== lv) brief(); };
 }
 
