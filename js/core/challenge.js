@@ -3,7 +3,7 @@
 import { D2R, KT, stream, clamp, hash } from './math.js';
 import { AIRPORTS, AIRPORT_IDS } from './airports.js';
 import { WEATHER, TIMES } from './weather.js';
-import { PLANE_IDS } from './aircraft.js';
+import { DAILY_IDS } from './aircraft.js';
 
 const VERSION = 'butter-2.667';
 const EPOCH = Date.UTC(2026, 11, 22) / 864e5; // challenge No. 1
@@ -47,7 +47,7 @@ export function makeEnv({ airport, plane, time, wx, windRelDeg, windKt, gustKt, 
 
 export function challengeFor(key) {
   const n = serial(key), s = name => stream(VERSION, key, name);
-  const airport = bag('airport', AIRPORT_IDS, n), plane = bag('plane', PLANE_IDS, n), jet = plane !== 'c172';
+  const airport = bag('airport', AIRPORT_IDS, n), plane = bag('plane', DAILY_IDS, n), jet = plane !== 'c172';
   const wx = weighted(s('weather'), AIRPORTS[airport].wx), W = WEATHER[wx];
   const time = weighted(s('time'), { dawn: 2, morning: 2, midday: 2, golden: 3, dusk: 2, night: 3 });
   // wind: most days moderate, some days strong. The crosswind stays within what each type can sensibly be landed in.
@@ -66,6 +66,7 @@ export function challengeFor(key) {
 // A quick approach: the same sensible mix of airport, aircraft and weather, straight in, in any order. `r` is a random number source.
 export function quickFor(r, last) {
   let e; for (let i = 0; i < 12; i++) { e = challengeFor(keyOf(Math.floor(r() * (EPOCH - 1)))); if (!last || (e.airport !== last.airport && (e.plane !== last.plane || i > 5))) break; }
+  if (e.plane !== 'c172' && (!last || last.plane !== 'a330') && r() < 0.4) e.plane = 'a330'; // the wide-body only flies quick approaches and free flight
   const q = Object.assign(e, { turnDeg: 0, appStr: 'Straight in', key: '', no: 0 }); q.stars = rate(q); return q;
 }
 

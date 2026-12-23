@@ -34,6 +34,32 @@ export const PLANES = {
     hard: { belly: [V(0, -2.0, -9), V(0, -2.0, 6)], tail: V(0, 0.1, 16.5), eng: [V(-5.75, -2.85, -4), V(5.75, -2.85, -4)], tip: [V(-17.9, 0.6, 4), V(17.9, 0.6, 4)] }, // tail strike 11.5° (struts compressed)
     eye: V(-0.53, 0.85, -14.2), chase: [44, 9], path: { final: [4300, 3000], r: 1100, lead: 250 }, shadowR: 15
   },
+  a330: {
+    id: 'a330', name: 'A330', full: 'Airbus A330-300 class', kind: 'jet', law: 'fbw', size: 1.6, flexTip: 1.5,
+    blurb: 'The butter machine. Three times the weight of an A320, the same calm controls, and a huge wing that rides its own cushion of air onto the runway.',
+    stats: ['60.3 m span', '180 t landing', '2 × 316 kN', 'VAPP ~140 kt'],
+    M: 180000, S: 361.6, B: 60.3, CH: 7.27, IX: 2.4e7, IY: 3.4e7, IZ: 1.2e7,
+    TMAX: 316000, engines: 2, TARM: 2.3, spool: [8, 17], idle: 22, idleFlt: 26, idleApp: 32, revMax: 75, engine: 'CF6-80E1',
+    leverMap: [[0, 0], [0.555, 88], [0.78, 95], [1, 100]], detents: [[0.555, 'CL'], [0.78, 'FLX'], [1, 'TOGA']], vappK: 1.23, vappAdd: 5,
+    flaps: [ // A330: 0, 1, 2, 3, FULL (VFE 240/196/186/180)
+      { n: '0', cl0: 0.19, ac: 15.0, cd: 0.000, cm: 0.00, vfe: 330, deg: 0 },
+      { n: '1', cl0: 0.40, ac: 15.5, cd: 0.007, cm: -0.02, vfe: 240, deg: 0 },
+      { n: '2', cl0: 0.61, ac: 15.0, cd: 0.020, cm: -0.04, vfe: 196, deg: 14 },
+      { n: '3', cl0: 0.79, ac: 14.8, cd: 0.037, cm: -0.06, vfe: 186, deg: 22 },
+      { n: 'FULL', cl0: 0.98, ac: 14.5, cd: 0.060, cm: -0.08, vfe: 180, deg: 32 }],
+    startFlap: 3, landFlap: 3, toFlap: 1,
+    CLA: 5.7, KIND: 0.038, CD0: 0.019, CDG: 0.016,
+    CLQ: 5.4, CLDE: -0.338, CM0: 0.04, CMA: -1.26, CMQ: -20.8, CMAD: -3.2, CMDE: 1.34,
+    CYB: -0.96, CYDR: -0.175, CLB: -0.15, CLP: -0.45, CLR: 0.101, CLDA: 0.2, CLDR: -0.007,
+    CNB: 0.15, CNP: -0.121, CNR: -0.30, CNDA: -0.004, CNDR: 0.109,
+    DEMAX: 0.44, DAMAX: 0.35, DRMAX: 0.45, yawDamper: true, spoilers: true, reverse: true, retract: true,
+    gear: [ // wheelbase 25.38 m, track 10.68 m; the mains are four-wheel bogies
+      { o: V(0, -4.8, -23.38), Fst: 1.45e5, stroke: 0.50, cc: 4.6e4, cr: 1.7e5, c1: 2.6e4, nose: true },
+      { o: V(-5.34, -4.9, 2.0), Fst: 8.1e5, stroke: 0.62, cc: 2.0e5, cr: 8.7e5, c1: 8.7e4 },
+      { o: V(5.34, -4.9, 2.0), Fst: 8.1e5, stroke: 0.62, cc: 2.0e5, cr: 8.7e5, c1: 8.7e4 }],
+    hard: { belly: [V(0, -2.7, -16), V(0, -2.7, 9)], tail: V(0, -1.75, 16.5), eng: [V(-9.37, -3.95, -6), V(9.37, -3.95, -6)], tip: [V(-30, 1.0, 11), V(30, 1.0, 11)] },
+    eye: V(-0.53, 0.97, -26.95), chase: [71, 14.5], path: { final: [4300, 3000], r: 1100, lead: 250 }, shadowR: 26
+  },
   b738: {
     id: 'b738', name: '737-800', full: 'Boeing 737-800 class', kind: 'jet', law: 'direct',
     blurb: 'Conventional Boeing: stick moves the surfaces, yaw damper only. Low engines, strong pitch-up with power, tail strikes past ~9°. Flaps 30 to land.',
@@ -52,7 +78,7 @@ export const PLANES = {
       { n: '25', cl0: 0.80, ac: 14.5, cd: 0.045, cm: -0.05, vfe: 190, deg: 25 },
       { n: '30', cl0: 0.93, ac: 14.3, cd: 0.062, cm: -0.06, vfe: 175, deg: 30 },
       { n: '40', cl0: 1.04, ac: 14.0, cd: 0.090, cm: -0.07, vfe: 162, deg: 40 }],
-    startFlap: 5, landFlap: 7, toFlap: 3,
+    startFlap: 5, gameFlap: 6, landFlap: 7, toFlap: 3,
     CLA: 5.8, KIND: 0.042, CD0: 0.022, CDG: 0.020,
     CLQ: 5.4, CLDE: -0.32, CM0: 0.03, CMA: -1.35, CMQ: -22, CMAD: -3.4, CMDE: 1.30,
     CYB: -0.96, CYDR: -0.17, CLB: -0.17, CLP: -0.43, CLR: 0.11, CLDA: 0.17, CLDR: -0.007,
@@ -92,4 +118,5 @@ export const PLANES = {
     eye: V(-0.3, 0.55, -0.45), chase: [15, 3.2], path: { final: [1900, 1500], r: 320, lead: 120 }, shadowR: 5
   }
 };
-export const PLANE_IDS = ['a320', 'b738', 'c172'];
+export const PLANE_IDS = ['a320', 'a330', 'b738', 'c172'];
+export const DAILY_IDS = ['a320', 'b738', 'c172']; // the daily draw is published ahead of time, so this list stays as it is

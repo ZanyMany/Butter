@@ -106,7 +106,7 @@ export function buildPath(o = {}) {
 // ones, instead of nearly 7. Same lift, same speeds, same trim: only the body angle changes, and the flare gets room above the runway.
 // tailTh: the body angle at which the tail meets the runway with the main wheels on it.
 export let glide = false, tailTh = 1; export const setGlide = v => { glide = v; };
-const INC = { a320: 3, b738: 3.4 };
+const INC = { a320: 3, a330: 3, b738: 3.4 };
 const setWing = fl => { const inc = glide ? INC[P.id] || 0 : 0; return inc ? fl.map((f, i) => { const d = inc * Math.min(1, i / P.landFlap); return { ...f, cl0: f.cl0 + CLA * d * D2R, ac: f.ac - d, cm: f.cm + CMA * d * D2R }; }) : fl; };
 export function applyPlane(id, o) {
   P = PLANES[id];
@@ -154,7 +154,7 @@ export function reset() {
   let fi, V, gam, psi, pos, gearDn = 1;
   if (spawn.kind === 'runway') { fi = P.toFlap; V = 0.5; gam = 0; psi = 0; pos = new THREE.Vector3(0, Math.max(...GEAR.map(g => -g.o.y - g.stroke * 0.45)), -60); }
   else if (spawn.kind === 'air') { fi = 0; V = (P.kind === 'prop' ? 100 : 210) / KT; gam = 0; psi = 0; gearDn = P.retract ? 0 : 1; V += (spawn.dSpd || 0) / KT; pos = new THREE.Vector3(spawn.x || 0, spawn.alt ?? (P.kind === 'prop' ? 450 : 760), spawn.dist ?? (P.kind === 'prop' ? 5000 : 11000)); }
-  else { fi = P.startFlap; V = VAPP[fi] + (P.kind === 'prop' ? 5 : 8) / KT + (spawn.dSpd || 0) / KT; gam = -GS; psi = startP.psi; const rx = Math.cos(psi), rz = -Math.sin(psi), k = P.kind === 'prop' ? 0.35 : 1;
+  else { fi = (glide && P.gameFlap) || P.startFlap; V = VAPP[fi] + (P.kind === 'prop' ? 5 : 8) / KT + (spawn.dSpd || 0) / KT; gam = -GS; psi = startP.psi; const rx = Math.cos(psi), rz = -Math.sin(psi), k = P.kind === 'prop' ? 0.35 : 1;
     pos = new THREE.Vector3(startP.x + rx * startDX * k, startP.y + startDY * k + mainH() + 0.5, startP.z + rz * startDX * k); }
   const qd = 0.5 * RHO * V * V, fc = flapCoef(fi);
   let alpha = 0, T = 0, deTrim = 0;
@@ -232,7 +232,7 @@ export function step(dt) {
   if (ctl.at && !prop && !a.onGround) {
     // speed mode: thrust needed = current thrust minus the measured deceleration plus a gentle speed correction,
     // turned into an N1 command through the engine model and limited between idle and climb thrust
-    const tgt = a.flap >= P.landFlap ? VAPP[a.flap] : Math.max(VAPP[a.flap], Math.min(165 / KT, FL[a.flap].vfe / KT - 12 / KT));
+    const tgt = a.flap >= P.landFlap ? VAPP[a.flap] : glide && a.flap >= P.landFlap - 2 ? VAPP[a.flap] + 3 / KT : Math.max(VAPP[a.flap], Math.min(165 / KT, FL[a.flap].vfe / KT - 12 / KT));
     const gsp = a.vel.length(); a.accF = lerp(a.accF || 0, (gsp - (a.lastGs ?? gsp)) / dt, 0.01); a.lastGs = gsp; // inertial speed trend (gust-free)
     a.vF = lerp(a.vF ?? u, u, 0.01); const err = clamp(tgt - a.vF, -8, 8); // pitot-like: forward airspeed, ~0.4 s smoothing
     const clN1 = leverToN1(P.detents.length ? P.detents[0][0] : 0.9, idle), Tlo = engThrust(idle, V), Thi = engThrust(clN1, V);

@@ -61,6 +61,7 @@ export function refPath(P, turnDeg, turnSign, AIM = 320) {
 // Flare tuning per aircraft and control law (the defaults above are the ones the reference trajectories were flown with).
 export const TUNED = {
   a320: { hf: 14.6, drop: 1.07, v0: 0.305, k: 0.255, g: 0.635, gi: 0.03, gp: 0.036 },
+  a330: { hf: 14.6, drop: 1.07, v0: 0.305, k: 0.255, g: 0.635, gi: 0.03, gp: 0.036 },
   b738real: { hf: 15, drop: 3.29, v0: 0.33, k: 0.386, g: 0.516, gi: 0.016, gp: 0.043 },
   b738fbw: { hf: 12.4, drop: 3.9, v0: 0.14, k: 0.587, g: 0.377, gi: 0.03, gp: 0.066 },
   c172real: { hf: 2.5, drop: 1.73, v0: 0.03, k: 0.29, g: 0.68, gi: 0.04, gp: 0.044 },

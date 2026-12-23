@@ -156,6 +156,7 @@ export async function copy(t) { try { await navigator.clipboard.writeText(t); re
 const FF = { plane: 'a320', airport: 'kestrel', time: 'golden', wx: 'scattered', start: 'final', dir: 20, kt: 6, gust: 0, alt: 2500, dist: 6, spd: 0 };
 const SPECS = {
   a320: { p: 'Holds the attitude you leave it in. The easiest one to land well.', s: { Handling: 'Steady', 'Approach speed': '140 kt', 'Engine response': 'Slow, about 7 s', Difficulty: 'Easy' } },
+  a330: { p: 'The butter machine. Big, calm and heavy, with a long wing that settles gently onto the runway.', s: { Handling: 'Smooth, heavy', 'Approach speed': '140 kt', 'Engine response': 'Slow, about 7 s', Difficulty: 'Easy' } },
   b738: { p: 'Every movement is yours. Power pitches the nose up, and the long tail sits low.', s: { Handling: 'Heavy, direct', 'Approach speed': '142 kt', 'Engine response': 'Slow, about 7 s', Difficulty: 'Hard' } },
   c172: { p: 'Small, light and quick to react. The wind moves it around, so use your feet.', s: { Handling: 'Lively', 'Approach speed': '65 kt', 'Engine response': 'Immediate', Difficulty: 'Medium' } },
 };

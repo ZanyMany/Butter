@@ -26,10 +26,11 @@ It works as it is on GitHub Pages.
 | | Engines | Controls |
 |---|---|---|
 | A320-class | 2 × CFM56-5B, 120 kN | Fly-by-wire, A/THR with CL / FLX / TOGA detents |
+| A330-300-class | 2 × CF6-80E1, 316 kN | Fly-by-wire widebody, 180 t, slower to roll, long body to keep off the runway. In quick approaches and free flight |
 | 737-800-class | 2 × CFM56-7B, 117 kN | Direct control, yaw damper, autothrottle |
 | Cessna 172-class | Lycoming IO-360, 180 hp, fixed-pitch prop | Direct control, no yaw damper |
 
-Proportions come from Boeing's 737NG Airport Planning document and Airbus A320 Aircraft Characteristics. Liveries are fictional.
+Proportions come from Boeing's 737NG Airport Planning document, Airbus A320 Aircraft Characteristics and Airbus's published A330-300 dimensions. Liveries are fictional.
 
 ## Under the hood
 
@@ -42,7 +43,7 @@ Proportions come from Boeing's 737NG Airport Planning document and Airbus A320 A
 
 - **Touch:** the right half of the screen is the stick, and it centres wherever the thumb lands. On the left are two separate sliders: thrust (upright, stays where it is put) and rudder (across, springs back). Each answers only to a finger that starts on it. The aircraft holds its angle when the stick is let go; nothing levels the wings for you. The panel in the middle works the flaps; flick it sideways for gear and autothrust.
 - **Mouse:** the aircraft follows the cursor: up raises the nose, sideways banks, and the middle of the screen holds the angle. W S is thrust, A D is rudder, B brakes. M (or Settings) turns it off.
-- **Keyboard alone:** W A S D or arrows fly, Q E rudder, Shift more thrust, Z (or Ctrl) less thrust, Space brakes, T autothrust, F / V flaps, G gear, C view, R start again, Esc or P pause. Hold the right mouse button to look around. Prefer Z over Ctrl: browsers do not let a page block Ctrl+W.
+- **Keyboard alone:** W A S D or arrows fly, Q E rudder, Shift more thrust, Z (or Ctrl) less thrust, Space brakes, T autothrust, F / V flaps, G gear, C view, R start again, Esc or P pause. Hold the right mouse button to look around; in the cockpit your head turns and the flight deck stays put. By touch, drag on the free area at the left of the cockpit view. Prefer Z over Ctrl: browsers do not let a page block Ctrl+W.
 - **Controller (PS5, Xbox):** laid out like Flight Simulator. Left stick flies, right stick looks around, L2 / R2 rudder, Cross / Circle thrust, Square brakes, L1 / R1 flaps, Triangle gear, d-pad up view, d-pad left autothrust, Options pauses. RC transmitters and other unknown pads keep the mode-2 layout with an absolute throttle.
 
 ## Code

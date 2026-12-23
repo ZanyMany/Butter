@@ -89,7 +89,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 /* free flight */
 .panel .shade{background:#0b0e13e6}
 .body{width:100%;max-width:1080px;margin:18px auto auto}
-.planes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.planes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
 .pl{position:relative;text-align:left;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#141a22cc;display:flex;flex-direction:column;touch-action:manipulation}
 .pl canvas,.pl .ph{width:100%;aspect-ratio:16/8.4;display:block;background:#1c242e}
 .pl[aria-pressed=true]{border-color:var(--apricot);box-shadow:0 0 0 1px var(--apricot)}

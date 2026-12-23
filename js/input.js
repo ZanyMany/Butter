@@ -2,7 +2,7 @@
 import { clamp } from './core/math.js';
 import * as sim from './core/sim.js';
 import { settings } from './state.js';
-import { freeLook } from './world/stage.js';
+import { freeLook, view } from './world/stage.js';
 import { stick, centre } from './stick.js';
 import { read, dead, edges, NAMES } from './pad.js';
 
@@ -25,6 +25,8 @@ addEventListener('pointermove', e => {
 });
 document.addEventListener('mouseleave', () => { if (mouse.armed) { mouse.vx = mouse.vy = 0; steer(); } });
 addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 2 && input.flying() && !look) look = { id: e.pointerId, x: e.clientX, y: e.clientY }; }); addEventListener('contextmenu', e => { if (input.flying()) e.preventDefault(); });
+// touch: in the cockpit, a finger on the free part of the left side looks around
+addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && input.flying() && view.cockpit && !look && e.clientX < innerWidth * 0.5 && !(e.target.closest && e.target.closest('button,.thr,.rud,.zone,.sysp,.htop'))) { seen('touch'); look = { id: e.pointerId, x: e.clientX, y: e.clientY, k: 1.5 }; } });
 
 // ---- keyboard
 const HOLD = /^(Arrow(Up|Down|Left|Right)|Key[WASDQEZB]|Shift(Left|Right)|Control(Left|Right)|Space)$/;
@@ -87,7 +89,7 @@ export function bindRudder(el) {
   let x0 = 0, was = 0;
   grab(el, 'rudder', { down(e) { x0 = e.clientX - stick.r * (el.clientWidth / 2 - 30); stick.keysR = false; was = 0; }, move(e) { const v = clamp1((e.clientX - x0) / (el.clientWidth / 2 - 30)); stick.r = Math.abs(v) < 0.05 ? 0 : v; const s = Math.sign(stick.r); if (s !== was && !s) input.act('detent'); was = s; }, up() { stick.r = 0; } });
 }
-addEventListener('pointermove', e => { if (look && e.pointerId === look.id) { freeLook.x = clamp(-(e.clientX - look.x) / 260, -2.4, 2.4); freeLook.y = clamp((e.clientY - look.y) / 420, -0.5, 0.5); } });
+addEventListener('pointermove', e => { if (look && e.pointerId === look.id) { const k = look.k || 1; freeLook.x = clamp(-(e.clientX - look.x) * k / 260, -2.4, 2.4); freeLook.y = clamp((e.clientY - look.y) * k / 420, -0.5, 0.5); } });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (look && e.pointerId === look.id) { look = null; freeLook.x = freeLook.y = 0; } });
 for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 

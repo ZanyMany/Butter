@@ -46,7 +46,7 @@ export function toggleView() { const cp = !stage.view.cockpit; stage.setView(cp)
 // ---- events from the simulation
 Object.assign(sim.hooks, {
   wheel(i, nose, slip, sink, x) { sfx.wheel(i, nose, slip, sink, x); if (!sim.env.w.wet && slip > 12) stage.smoke(sim.A, x, nose, clamp(slip / 70, 0.15, 0.75)); stage.thud(clamp(sink, 0.3, 4) * (nose ? 0.5 : 1.3)); replay.mark(sim.A.t, 'wheel', [i, nose, slip, sink, x]); }, joint(...a) { sfx.joint(...a); replay.mark(sim.A.t, 'joint', a); }, clLight(g) { sfx.clLight(g); },
-  callout(n) { callout(n); on.call(n); }, retard() { if (sim.P.id === 'a320') say('retard'); }, gate(g) { sfx.gate(g.hit); on.gate(g); },
+  callout(n) { callout(n); on.call(n); }, retard() { if (sim.P.law === 'fbw') say('retard'); }, gate(g) { sfx.gate(g.hit); on.gate(g); },
   touchdown(td, k) { sfx.touch(k); replay.mark(sim.A.t, 'touch', [k]); buzz(clamp(-td.vs / 8, 20, 120), clamp(-td.vs / 700, 0.1, 1)); pend = { td, t: sim.A.t, tail: false, bounce: false }; if (!td.why) on.call(Math.abs(Math.round(td.vs)) + ' fpm', 1800); },
   finish(a) { G.end = 1e-4; if (a.crashed) { hush(); sfx.thump(52, 24, 0.7, 0.9, 0); sfx.burst('lowpass', 420, 0.6, 0.9, 0.5, 0); buzz([120, 60, 200], 1); } },
 });
@@ -104,6 +104,6 @@ export const replayState = () => play;
 export { lerp, FT, KT };
 // Portraits for the aircraft cards: each type photographed over whatever scenery is loaded, then everything is put back.
 export function portrait(id) {
-  const back = sim.P.id, o = G.opts, d = replay.makeState(); sim.applyPlane(id); stage.selectPlane(id); const P = sim.P, jet = P.kind === 'jet', k = jet ? 1 : 0.31; Object.assign(d, { da: 0, de: 0, dr: 0, spl: 0, rev: 0, gearPos: 1, flapPos: P.startFlap, flap: P.startFlap, n1: 70, flex: 1, t: 0.5 }); d.pos.set(-60, 210, 2600); d.q.setFromAxisAngle(AX, 0.06);
+  const back = sim.P.id, o = G.opts, d = replay.makeState(); sim.applyPlane(id); stage.selectPlane(id); const P = sim.P, jet = P.kind === 'jet', k = jet ? P.size || 1 : 0.31; Object.assign(d, { da: 0, de: 0, dr: 0, spl: 0, rev: 0, gearPos: 1, flapPos: P.startFlap, flap: P.startFlap, n1: 70, flex: 1, t: 0.5 }); d.pos.set(-60, 210, 2600); d.q.setFromAxisAngle(AX, 0.06);
   const c = stage.snapshot(d, 640, 336, (look, fov) => { look(d.pos.x + 25 * k, d.pos.y + 5 * k, d.pos.z - 29 * k, d.pos.x + 1.5 * k, d.pos.y + 0.6 * k, d.pos.z + 1 * k); fov(jet ? 42 : 40, 0); }); sim.applyPlane(back, o.approach); stage.selectPlane(back); return c;
 }

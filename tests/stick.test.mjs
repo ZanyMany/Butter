@@ -19,7 +19,7 @@ test('the rudder moves the rudder and nothing else, then centres', () => {
   const w = fresh(); stick.r = 0.8; run(0.4, w); assert.ok(w.ctl.ped > 0.5); assert.deepEqual([w.ctl.sx, w.ctl.sy, w.ctl.lever], [0, 0, 0.4]);
   stick.r = 0; run(1, w); assert.equal(w.ctl.ped, 0); assert.equal(w.ctl.lever, 0.4);
 });
-for (const plane of ['a320', 'b738', 'c172']) for (const law of ['fbw', 'real']) test(`${plane} keeps its bank when the stick is let go (${law})`, () => {
+for (const plane of ['a320', 'a330', 'b738', 'c172']) for (const law of ['fbw', 'real']) test(`${plane} keeps its bank when the stick is let go (${law})`, () => {
   for (const dir of [1, -1]) {
     sim.setEnv(makeEnv({ airport: 'kestrel', plane, time: 'midday', wx: 'clear', windRelDeg: 0, windKt: 0, gustKt: 0, seed: 3 })); sim.setMode('free'); sim.setSpawn('approach'); sim.applyPlane(plane, { turnDeg: 0, finalLen: 9000 }); sim.reset(); Object.assign(sim.ctl, { soft: true, hold: true, law }); sim.A.trim = sim.A.de; fresh();
     const phi = () => sim.attitude(sim.A.q).phi / D, fly = (s, f) => { for (let i = 0; i < s * 240; i++) { f && f(); step(DT, sim.ctl); sim.step(DT); } }; let let0 = false; fly(4, () => { if (Math.abs(phi()) > 15) let0 = true; stick.x = let0 ? 0 : 0.7 * dir; });

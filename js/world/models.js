@@ -7,7 +7,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const plane = new THREE.Group(); export let parts = {};
 export const LIGHTRES = { value: 720 }; // drawing height for light sizes
 // wing flex uniforms: plane frame inverse, plane 'up' in view space, tip deflection (m), semi-span
-export const FLEXT = { inv: { value: new THREE.Matrix4() }, up: { value: new THREE.Vector3(0, 1, 0) }, amt: { value: 0 }, semi: { value: 17 }, tip: 0.75 };
+export const FLEXT = { inv: { value: new THREE.Matrix4() }, up: { value: new THREE.Vector3(0, 1, 0) }, amt: { value: 0 }, semi: { value: 17 }, tail: { value: 9 }, tip: 0.75 };
 export const MODELS = {};
 // a small picture of today's sky, reflected in paint, glass and metal
 export const ENV = (() => { const faces = Array.from({ length: 6 }, () => { const c = document.createElement('canvas'); c.width = c.height = 64; return c; }); const t = new THREE.CubeTexture(faces); t.needsUpdate = true; return t; })();
@@ -71,9 +71,9 @@ export function buildModels(maxAniso) {
   };
   const pl = (X, Y) => x => { if (x <= X[0]) return Y[0] + (x - X[0]) * (Y[1] - Y[0]) / (X[1] - X[0]); for (let i = 1; i < X.length; i++) if (x <= X[i]) return lerp(Y[i - 1], Y[i], (x - X[i - 1]) / (X[i] - X[i - 1])); const n = X.length - 1; return Y[n] + (x - X[n]) * (Y[n] - Y[n - 1]) / (X[n] - X[n - 1]); };
   const flexify = m => { const prev = m.onBeforeCompile; m.onBeforeCompile = (sh, rr) => { prev.call(m, sh, rr);
-      sh.uniforms.flexInv = FLEXT.inv; sh.uniforms.flexUp = FLEXT.up; sh.uniforms.flexAmt = FLEXT.amt; sh.uniforms.flexSemi = FLEXT.semi;
-      sh.vertexShader = 'uniform mat4 flexInv; uniform vec3 flexUp; uniform float flexAmt; uniform float flexSemi;\n' + sh.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\n vec4 plP = flexInv * modelMatrix * vec4(transformed, 1.0); float fk = clamp((abs(plP.x) - 1.9) / (flexSemi - 1.9), 0.0, 1.35) * step(plP.z, 9.0); mvPosition.xyz += flexUp * flexAmt * fk * fk; gl_Position = projectionMatrix * mvPosition;');
+      sh.uniforms.flexInv = FLEXT.inv; sh.uniforms.flexUp = FLEXT.up; sh.uniforms.flexAmt = FLEXT.amt; sh.uniforms.flexSemi = FLEXT.semi; sh.uniforms.flexTail = FLEXT.tail;
+      sh.vertexShader = 'uniform mat4 flexInv; uniform vec3 flexUp; uniform float flexAmt; uniform float flexSemi; uniform float flexTail;\n' + sh.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n vec4 plP = flexInv * modelMatrix * vec4(transformed, 1.0); float fk = clamp((abs(plP.x) - 1.9) / (flexSemi - 1.9), 0.0, 1.35) * step(plP.z, flexTail); mvPosition.xyz += flexUp * flexAmt * fk * fk; gl_Position = projectionMatrix * mvPosition;');
     }; m.customProgramCacheKey = () => 'flex'; return m; };
   const paint = (c, o = {}) => { const m = new THREE.MeshPhongMaterial(Object.assign({ color: c, side: DS, emissive: em, shininess: 60, specular: 0x2c2c2c, envMap: ENV, combine: THREE.MixOperation, reflectivity: 0.3 }, o)); glossy(m); return 'emissive' in o ? m : note(m); };
   const chrome = paint(0xc4c9d0, { shininess: 110, specular: 0x999999, reflectivity: 0.85 });
@@ -202,7 +202,8 @@ export function buildModels(maxAniso) {
     const grp = new THREE.Group(), pp = { flaps: [], ail: [], spl: [], elev: [], fans: [], gear: [], rev: [], slats: [] };
     const FU = fuselage(sp.fus), z0 = sp.fus.z0, y0 = sp.fus.y0;
     const ft = paintFuse(FU, sp.livery);
-    grp.add(new THREE.Mesh(FU.g, paint(0xffffff, Object.assign({ shininess: 90, specular: 0x4a4a4a, reflectivity: 0.42 }, ft))));
+    pp.body = new THREE.Mesh(FU.g, paint(0xffffff, Object.assign({ shininess: 90, specular: 0x4a4a4a, reflectivity: 0.42 }, ft))); grp.add(pp.body);
+    const skin = new THREE.Group(); grp.add(skin); pp.body = [pp.body, skin]; // what the pilot cannot see from the seat
     const wt = wingTex(sp.wingCol, '#dfe2e6'), wingM = flexify(paint(0xffffff, { map: wt, shininess: 40 })), slatM = flexify(paint(0xdde1e5, { shininess: 90, specular: 0x666666, reflectivity: 0.5 })), flapM = flexify(paint(0xffffff, { map: finTex('#b9bec5'), shininess: 40 })), splM = flexify(paint(0xc3c8ce, { shininess: 40 }));
     const wick = flexify(paint(0x1b1d20)), W = sp.wing, tanD = Math.tan(W.dih * D2R);
     const LE = pl(W.X, W.le), TE = pl(W.X, W.te), TC = pl(W.X, W.tc), wy = x => W.y + x * tanD;
@@ -287,31 +288,33 @@ export function buildModels(maxAniso) {
       for (let i = 0; i < pa.count; i++) { const u = pa.getX(i), v = pa.getY(i), hh = a.h0 + v, c = vTE(hh) - vLE(hh), z = zc - u * sd, fr = clamp((z - vLE(hh)) / c, 0, 1); pa.setXYZ(i, sd * (vT(hh) * c * NACA(fr) + 0.012), VT.y + hh, z); }
       pg.computeVertexNormals(); grp.add(new THREE.Mesh(pg, a.mat)); }
     // belly fairing + wheel wells (the 737 flies with its main wheels showing)
-    const bf = add(grp, new THREE.SphereGeometry(1, 28, 16), paint(sp.fairCol), 0, sp.fair[1], sp.fair[2]); bf.scale.set(sp.fair[0], sp.fair[3], sp.fair[4]);
+    const bf = add(skin, new THREE.SphereGeometry(1, 28, 16), paint(sp.fairCol), 0, sp.fair[1], sp.fair[2]); bf.scale.set(sp.fair[0], sp.fair[3], sp.fair[4]);
     // antennas and lights
-    for (const [s, up] of sp.antennas) { const h = up ? FU.top(s) : FU.bot(s); const a = add(grp, ext([[0, 0], [0.3, 0], [0.44, 0.3], [0.33, 0.3]], 0.03), whiteP, -0.015, y0 + h, z0 + s); a.rotation.y = -Math.PI / 2; if (!up) a.scale.y = -1; }
-    { const sd = sp.sat; const d = add(grp, new THREE.SphereGeometry(1, 20, 10), whiteP, 0, y0 + FU.top(sd) - 0.04, z0 + sd); d.scale.set(0.42, 0.26, 1.5); // satellite dome
-      for (const s of [-1, 1]) for (const [ss, h] of [[2.3, 1.35], [2.5, 1.75]]) { const [x, y] = FU.sec(ss, FU.thH(ss, h, 1)); beam(grp, [s * x, y0 + y, z0 + ss], [s * (x + 0.13), y0 + y - 0.02, z0 + ss - 0.02], 0.014, metal, 0.03); beam(grp, [s * (x + 0.13), y0 + y - 0.02, z0 + ss + 0.02], [s * (x + 0.13), y0 + y - 0.02, z0 + ss - 0.2], 0.013, metal); } // pitot probes
+    for (const [s, up] of sp.antennas) { const h = up ? FU.top(s) : FU.bot(s); const a = add(skin, ext([[0, 0], [0.3, 0], [0.44, 0.3], [0.33, 0.3]], 0.03), whiteP, -0.015, y0 + h, z0 + s); a.rotation.y = -Math.PI / 2; if (!up) a.scale.y = -1; }
+    { const sd = sp.sat; const d = add(skin, new THREE.SphereGeometry(1, 20, 10), whiteP, 0, y0 + FU.top(sd) - 0.04, z0 + sd); d.scale.set(0.42, 0.26, 1.5); // satellite dome
+      for (const s of [-1, 1]) for (const [ss, h] of sp.pitot || [[2.3, 1.35], [2.5, 1.75]]) { const [x, y] = FU.sec(ss, FU.thH(ss, h, 1)); beam(skin, [s * x, y0 + y, z0 + ss], [s * (x + 0.13), y0 + y - 0.02, z0 + ss - 0.02], 0.014, metal, 0.03); beam(skin, [s * (x + 0.13), y0 + y - 0.02, z0 + ss + 0.02], [s * (x + 0.13), y0 + y - 0.02, z0 + ss - 0.2], 0.013, metal); } // pitot probes
       for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const x = lerp(sp.htail.X[1] + 2, sp.htail.X[2] - 0.2, i / 2); add(grp, new THREE.BoxGeometry(0.012, 0.012, 0.26), dark, s * x, hTailY(x), hTailTE(x) + 0.1); }
       add(grp, new THREE.CylinderGeometry(0.13, 0.15, 0.25, 14).rotateX(Math.PI / 2), paint(0x3a3d42, { shininess: 20 }), 0, y0 + (FU.top(FU.L) + FU.bot(FU.L)) / 2, z0 + FU.L + 0.05); }
     // landing gear (sizes from the flight model's contact points)
     const doorM = paint(sp.livery.belly || 0xd4d8de);
     sp.gear.forEach(gd => {
-      const gg = new THREE.Group(); const top = gd.nose ? sp.gearTopN : sp.gearTopM; gg.position.set(gd.o.x, top, gd.o.z); grp.add(gg);
+      const gg = new THREE.Group(); const top = gd.nose ? sp.gearTopN : sp.gearTopM; gg.position.set(gd.o.x, top, gd.o.z); (gd.nose ? skin : grp).add(gg); const gk = sp.gearK || 1, wx = (gd.nose ? 0.2 : 0.42) * gk;
       const r = gd.nose ? sp.wheelN : sp.wheelM, len = top - gd.o.y - r;
-      add(gg, new THREE.CylinderGeometry(gd.nose ? 0.11 : 0.16, gd.nose ? 0.11 : 0.16, len * 0.62, 12), chrome, 0, -len * 0.31, 0);
+      add(gg, new THREE.CylinderGeometry((gd.nose ? 0.11 : 0.16) * gk, (gd.nose ? 0.11 : 0.16) * gk, len * 0.62, 12), chrome, 0, -len * 0.31, 0);
       const sl = new THREE.Group(); gg.add(sl); const wheels = []; // piston, axle and wheels slide up as the oleo compresses
-      add(sl, new THREE.CylinderGeometry(gd.nose ? 0.08 : 0.12, gd.nose ? 0.08 : 0.12, len * 0.5, 12), paint(0xe9ecef, { shininess: 120, specular: 0x999999 }), 0, -len * 0.72, 0);
+      add(sl, new THREE.CylinderGeometry((gd.nose ? 0.08 : 0.12) * gk, (gd.nose ? 0.08 : 0.12) * gk, len * 0.5, 12), paint(0xe9ecef, { shininess: 120, specular: 0x999999 }), 0, -len * 0.72, 0);
       const out = gd.o.x > 0 ? 1 : -1, alu = paint(0xb9bfc6, { shininess: 70, reflectivity: 0.4 }), hose = paint(0x17191c);
       if (gd.nose) { beam(gg, [0, -len * 0.42, 0], [0, -0.12, 0.95], 0.055, alu); beam(gg, [0.14, -len * 0.42, 0], [0.24, -0.1, 0.1], 0.03, alu); beam(gg, [-0.14, -len * 0.42, 0], [-0.24, -0.1, 0.1], 0.03, alu); add(gg, new THREE.CylinderGeometry(0.15, 0.15, 0.2, 14), alu, 0, -len * 0.55, 0); for (const s of [-1, 1]) { add(gg, new THREE.CylinderGeometry(0.035, 0.035, 0.3, 8).rotateZ(Math.PI / 2), alu, s * 0.17, -len * 0.5, -0.02); const d = add(gg, new THREE.BoxGeometry(0.03, 0.55, 1.5), doorM, s * 0.42, -0.2, sp.noseFwd ? -0.5 : 0.5); d.rotation.z = s * 0.12; } }
       else { beam(gg, [0, -len * 0.4, 0], [-out * 1.35, -0.05, 0.05], 0.075, alu); beam(gg, [0, -len * 0.5, 0.05], [-out * 0.3, -0.1, 0.75], 0.045, alu); beam(gg, [0, -len * 0.2, -0.04], [-out * 0.7, -0.3, -0.12], 0.05, metal); add(gg, new THREE.CylinderGeometry(0.2, 0.2, 0.16, 16), alu, 0, -len * 0.6, 0); }
       for (const [y0b, y1b, z] of [[-0.05, -len * 0.58, -0.14]]) { beam(gg, [0.06, y0b, z], [0.05, y1b, z], 0.014, hose); beam(gg, [-0.05, y0b, z], [-0.06, y1b, z], 0.014, hose); }
       { const zs = gd.nose ? -0.2 : 0.24, ym = -len * 0.74; for (const s of [-0.05, 0.05]) { beam(gg, [s, -len * 0.58, zs * 0.5], [s, ym, zs], 0.02, alu, 0.035); beam(sl, [s, ym, zs], [s, -len * 0.93, zs * 0.4], 0.02, alu, 0.035); } } // torque links
-      beam(sl, [gd.nose ? -0.3 : -0.52, -len, 0], [gd.nose ? 0.3 : 0.52, -len, 0], 0.07, metal);
-      for (const dx of gd.nose ? [-0.2, 0.2] : [-0.42, 0.42]) { const wg = new THREE.Group(); wg.position.set(dx, -len, 0); sl.add(wg); wg.add(wheel(r, gd.nose ? 0.22 : 0.38)); if (!gd.nose) add(sl, new THREE.CylinderGeometry(r * 0.42, r * 0.42, 0.2, 20).rotateZ(Math.PI / 2), paint(0x3a3c40, { shininess: 15 }), dx * 0.52, -len, 0); wheels.push(wg); }
-      if (!gd.nose && sp.mainDoors) add(gg, new THREE.BoxGeometry(0.05, len * 0.78, 1.15), doorM, out * 0.72, -len * 0.42, 0);
+      const bg = new THREE.Group(), axles = !gd.nose && sp.bogie ? [-sp.bogie, sp.bogie] : [0]; bg.position.y = -len; sl.add(bg); // axles: one, or two on a bogie beam
+      if (axles.length > 1) { add(bg, new THREE.CylinderGeometry(0.15, 0.15, sp.bogie * 2 + 0.3, 14).rotateX(Math.PI / 2), alu); add(bg, new THREE.SphereGeometry(0.25, 14, 10), alu); for (const s of [-1, 1]) beam(bg, [s * 0.12, 0.2, -sp.bogie], [s * 0.12, 0.2, sp.bogie], 0.025, hose); }
+      for (const z of axles) beam(bg, [-wx - 0.1, 0, z], [wx + 0.1, 0, z], 0.07 * gk, metal);
+      for (const z of axles) for (const dx of [-wx, wx]) { const wg = new THREE.Group(); wg.position.set(dx, 0, z); bg.add(wg); wg.add(wheel(r, (gd.nose ? 0.22 : 0.38) * (gk > 1 ? 1.3 : 1))); if (!gd.nose) add(bg, new THREE.CylinderGeometry(r * 0.42, r * 0.42, 0.2 * gk, 20).rotateZ(Math.PI / 2), paint(0x3a3c40, { shininess: 15 }), dx * 0.52, 0, z); wheels.push(wg); }
+      if (!gd.nose && sp.mainDoors) add(gg, new THREE.BoxGeometry(0.05, len * 0.78, 1.15), doorM, out * 0.72 * gk, -len * 0.42, 0);
       if (gd.nose) add(gg, new THREE.SphereGeometry(0.07, 8, 6), paint(0xffffff, { emissive: 0x555555 }), 0, -len * 0.3, -0.25); // taxi light
-      gg.userData = { nose: gd.nose, x: gd.o.x, fwd: sp.noseFwd, slide: sl, wheels, r, stroke: gd.stroke }; pp.gear.push(gg);
+      gg.userData = { nose: gd.nose, x: gd.o.x, fwd: sp.noseFwd, slide: sl, bogie: axles.length > 1 ? bg : null, wheels, r, stroke: gd.stroke }; pp.gear.push(gg);
     });
     // nav, strobe, beacon and landing lights
     const tipX = W.X[W.X.length - 1], tY = wy(tipX) + 0.03, tLE = LE(tipX) - 0.04, tTE = TE(tipX) + 0.03;
@@ -365,6 +368,9 @@ export function buildModels(maxAniso) {
 
   // ---- Airbus A320-200 class (Airbus A320 Aircraft Characteristics): 37.57 m long, 3.95 m wide x 4.14 m tall fuselage,
   // 34.10 m span (35.80 m with sharklets), 12.64 m wheelbase, 7.59 m track, nose gear ~5.07 m behind the nose. Nose at z = -16.7.
+  const butterPat = emblem((g, w, h) => { // a pat of butter: rounded block with a highlight
+      g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect ? g.roundRect(w * 0.12, h * 0.3, w * 0.76, h * 0.42, w * 0.1) : g.rect(w * 0.12, h * 0.3, w * 0.76, h * 0.42); g.fill();
+      g.fillStyle = '#ffc21a'; g.beginPath(); g.roundRect ? g.roundRect(w * 0.2, h * 0.38, w * 0.6, h * 0.26, w * 0.06) : g.rect(w * 0.2, h * 0.38, w * 0.6, h * 0.26); g.fill(); }, 2.2, 2.2);
   MODELS.a320 = buildAirliner({
     fus: { z0: -16.7, y0: -2.07, nU: 2.0, nL: 2.15, st: [
       [0, 1.75, 1.75, 0], [0.12, 2.15, 1.3, 0.4], [0.45, 2.46, 0.92, 0.68], [1.0, 2.82, 0.56, 1.0], [1.7, 3.17, 0.3, 1.29], [2.4, 3.49, 0.14, 1.53],
@@ -392,11 +398,44 @@ export function buildModels(maxAniso) {
     htail: { X: [0.4, 1.2, 6.22], le: [14.35, 14.9, 17.75], te: [18.3, 18.55, 19.25], y: 0.95, dih: 6, elev: [1.3, 6.0], elevF: 0.3 },
     vtail: { y: 2.07, H: [-0.3, 0, 0.4, 0.9, 1.3, 3.0, 5.6, 5.95, 6.1], le: [10.6, 11.0, 12.2, 12.9, 13.3, 14.45, 16.2, 16.6, 17.0], te: [17.45, 17.5, 17.55, 17.6, 17.65, 17.85, 18.1, 18.15, 18.2], tc: [0.05, 0.06, 0.075, 0.09, 0.1, 0.11, 0.1, 0.1, 0.1],
       rud: { h: [0.35, 5.6], z: [16.0, 17.62] } },
-    finArt: { w: 2.2, h: 2.2, h0: 3.0, f: 0.45, mat: emblem((g, w, h) => { // a pat of butter: rounded block with a highlight
-      g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect ? g.roundRect(w * 0.12, h * 0.3, w * 0.76, h * 0.42, w * 0.1) : g.rect(w * 0.12, h * 0.3, w * 0.76, h * 0.42); g.fill();
-      g.fillStyle = '#ffc21a'; g.beginPath(); g.roundRect ? g.roundRect(w * 0.2, h * 0.38, w * 0.6, h * 0.26, w * 0.06) : g.rect(w * 0.2, h * 0.38, w * 0.6, h * 0.26); g.fill(); }, 2.2, 2.2) },
+    finArt: { w: 2.2, h: 2.2, h0: 3.0, f: 0.45, mat: butterPat },
     fair: [2.15, -1.75, -0.6, 0.6, 6.0], antennas: [[8, true], [13, true], [6, false], [21, false]], beaconS: 14, sat: 21,
     gear: PLANES.a320.gear, gearTopN: -1.85, gearTopM: -1.05, wheelN: 0.38, wheelM: 0.585, mainDoors: true, noseFwd: true
+  });
+
+  // ---- Airbus A330-300 class (Airbus A330 Aircraft Characteristics): 63.66 m long, 5.64 m round fuselage, 60.3 m span, 25.38 m
+  // wheelbase, 10.68 m track, 16.8 m tall, engines 9.37 m off centreline. Nose at z = -30.05, mains at z = +2.0, belly datum y = -2.75.
+  const swoop = s => s < 36 ? 0.7 + (s - 12) * 0.012 : 0.988 + Math.pow((s - 36) / 26, 1.55) * 3.4, rim330 = s => swoop(s) + (s < 36 ? 0.2 + (s - 12) * 0.02 : 0.68 + (s - 36) * 0.015);
+  MODELS.a330 = buildAirliner({
+    fus: { z0: -30.05, y0: -2.75, nU: 2.0, nL: 2.05, st: [
+      [0, 2.0, 2.0, 0], [0.06, 2.4, 1.6, 0.4], [0.2, 2.68, 1.3, 0.68], [0.5, 2.96, 0.97, 0.99], [1.0, 3.26, 0.69, 1.3], [1.8, 3.62, 0.43, 1.62], [2.6, 3.99, 0.27, 1.87],
+      [3.6, 4.42, 0.15, 2.13], [5.0, 4.9, 0.05, 2.43], [6.8, 5.32, 0, 2.67], [8.8, 5.56, 0, 2.79], [10.5, 5.64, 0, 2.82], [40, 5.64, 0, 2.82], [43, 5.64, 0.3, 2.79],
+      [46, 5.64, 0.95, 2.66], [49, 5.63, 1.65, 2.42], [52, 5.6, 2.3, 2.1], [55, 5.54, 2.87, 1.72], [58, 5.42, 3.4, 1.28], [61, 5.22, 3.98, 0.76], [62.7, 4.98, 4.3, 0.36]] },
+    livery: { body: '#f7f6f2', cone: '#9aa0a8', laps: [1.0, 2.1, 4.75], radome: 1.55, belly: 0xffc21a, doorBand: 'rgba(255,194,26,0.95)', winH: 3.42, win: [8.2, 53.4, 0.533], gaps: [[18.0, 19.9], [37.2, 38.8]],
+      bands: [
+        [0, 62.7, s => -1, s => s < 12 ? 0.3 + s * 0.033 : swoop(s), '#ffc21a'],
+        [2.5, 62.7, s => (s < 12 ? 0.3 + s * 0.033 : swoop(s)) + 0.07, s => (s < 12 ? 0.3 + s * 0.033 + (s - 2.5) * 0.021 : rim330(s)), '#f08a3c'],
+        [55.2, 62.7, s => 5.1 - (s - 55.2) * 0.32, s => 9, '#ffc21a']],
+      doors: [[6.15, 7.2, 2.45, 4.38], [18.4, 19.45, 2.45, 4.38], [37.6, 38.4, 2.5, 4.2], [51.9, 52.95, 2.5, 4.38], [10.4, 13.1, 0.3, 1.95, 'rgba(120,96,30,0.45)'], [42.2, 44.9, 0.75, 2.15, 'rgba(120,96,30,0.45)']],
+      rim: 0.07, w1: [[[1.86, 0.045], [2.16, 1.0], [2.82, 0.93], [2.62, 0.045]]],
+      w23: [[[2.3, 3.23], [3.0, 3.25], [3.0, 3.86], [2.9, 3.84]], [[3.12, 3.25], [3.76, 3.29], [3.76, 3.68], [3.56, 3.89], [3.12, 3.88]]],
+      texts: [{ text: 'Butter Air', s: 13.6, h: 4.42, size: 1.45, col: '#23262c' }, { text: 'The butter machine', s: 5.05, h: 2.2, size: 0.2, col: '#23262c', w: 600 }, { text: 'BU-330', s: 48.6, h: 4.35, size: 0.5, col: '#23262c', w: 700 }] },
+    wingCol: '#c6cad0', tailCol: 0xffc21a, fairCol: 0xe9ad12,
+    wing: { X: [1.3, 2.8, 9.4, 28.9], le: [-8.46, -7.5, -3.37, 8.96], te: [2.95, 3.0, 3.93, 11.35], tc: [0.14, 0.135, 0.115, 0.1], y: -1.85, dih: 5.6,
+      stations: [1.3, 2.8, 6.0, 9.4, 13.5, 18.0, 22.5, 26.5, 28.9], ail: [20.4, 27.6], ailF: 0.24,
+      flaps: [[3.0, 9.1, 0.73], [9.6, 20.0, 0.73]], spoilers: [[4.0, 6.4], [9.9, 11.8], [11.9, 13.8], [13.9, 15.8], [15.9, 17.8], [17.9, 19.6]], splF: 0.58, slats: [[3.6, 8.2], [10.8, 14.2], [14.3, 17.7], [17.8, 21.2], [21.3, 24.6], [24.7, 28.1]],
+      canoes: [6.1, 11.3, 15.2, 19.2] },
+    winglet: { r: 0.4, cant: 38, h: 1.75, c0: 1.75, c1: 0.75, dz0: 0.35, sweep: 1.7 },
+    eng: { x: 9.37, y: -2.42, z: -8.85, nL: 2.1, lipN: 3, col: 0xf7f6f2, chine: false, fanR: 1.21, fanZ: 0.55, fanY: 0, coreY: 0,
+      rings: [[0.55, 1.18, -1.18, 1.18], [0.09, 1.28, -1.28, 1.28], [0, 1.36, -1.36, 1.36], [0.09, 1.44, -1.45, 1.45], [0.45, 1.5, -1.52, 1.52], [1.7, 1.53, -1.55, 1.55], [3.2, 1.47, -1.48, 1.48], [4.5, 1.24, -1.24, 1.24], [5.1, 1.06, -1.06, 1.06], [5.16, 1.0, -1.0, 1.0]],
+      core: [[4.3, 0.92], [5.1, 0.86], [6.1, 0.66], [6.2, 0.62]], plug: [[5.9, 0.52], [6.4, 0.46], [7.0, 0.22], [7.3, 0.04]],
+      pylon: [[-7.0, -1.0], [-3.0, -0.92], [2.2, -1.2], [2.9, -1.08], [0.2, -0.72], [-6.0, -0.72]] },
+    htail: { X: [0.6, 1.7, 9.7], le: [22.0, 22.8, 28.0], te: [28.0, 28.35, 30.35], y: 1.35, dih: 6, elev: [1.9, 9.4], elevF: 0.3 },
+    vtail: { y: 2.8, H: [-0.45, 0, 0.55, 1.2, 1.9, 4.8, 8.55, 9.0, 9.25], le: [15.9, 16.6, 18.7, 19.9, 20.75, 23.7, 27.55, 28.1, 28.8], te: [28.25, 28.3, 28.45, 28.65, 28.85, 29.7, 30.85, 31.0, 31.05], tc: [0.045, 0.05, 0.065, 0.085, 0.1, 0.11, 0.1, 0.1, 0.1],
+      rud: { h: [0.55, 8.55], z: [25.6, 29.65] } },
+    finArt: { w: 3.6, h: 3.6, h0: 4.6, f: 0.45, mat: butterPat },
+    fair: [2.95, -2.35, -1.6, 0.85, 10.5], antennas: [[11, true], [22, true], [9, false], [36, false]], beaconS: 24, sat: 34, pitot: [[3.4, 1.9], [3.7, 2.35]],
+    gear: PLANES.a330.gear, gearTopN: -2.45, gearTopM: -1.5, wheelN: 0.525, wheelM: 0.7, gearK: 1.6, bogie: 0.99, mainDoors: true, noseFwd: true
   });
 
   // ---- Cessna 172S-class: 8.28 m long, 11.0 m span high wing with struts, fixed gear with wheel pants, 1.93 m prop
@@ -482,12 +521,12 @@ function bakeGeo(list) { // list of [geometry, matrix]
     const N = g.index ? g.index.count : p.count, at = i => o + (g.index ? g.index.getX(i) : i); for (let i = 0; i < N; i += 3) flip ? ix.push(at(i), at(i + 2), at(i + 1)) : ix.push(at(i), at(i + 1), at(i + 2)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (anyCol) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); return g;
 }
-function fuse(group, meshes) {
+export function fuse(group, meshes) {
   const by = new Map(); for (const o of meshes) { if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(o); }
   for (const [m, l] of by) { if (l.length < 2) continue; l.forEach(o => { o.updateMatrix(); group.remove(o); }); const o = new THREE.Mesh(bakeGeo(l.map(o => [o.geometry, o.matrix])), m); o.renderOrder = l[0].renderOrder; group.add(o); }
 }
 plane.rotation.order = 'YXZ';
-export function showModel(id) { for (const k of PLANE_IDS) MODELS[k].grp.visible = k === id; parts = MODELS[id].parts; FLEXT.semi.value = id === 'a320' ? 17.05 : 17.16; }
+export function showModel(id) { for (const k of PLANE_IDS) MODELS[k].grp.visible = k === id; parts = MODELS[id].parts; FLEXT.semi.value = id === 'a330' ? 28.9 : id === 'a320' ? 17.05 : 17.16; FLEXT.tail.value = id === 'a330' ? 18 : 9; }
 export function setNight(dark) { for (const m of emissives) m.emissive.setHex(dark ? 0x2b303b : 0); for (const g of glows) { g.m.uniforms.size.value = dark ? g.night : g.day; g.m.uniforms.minPx.value = dark ? 3 : 2; } }
 // a still copy for the apron: one mesh per material, no lights, no wing flex, struts loaded. Baked once per type and shared.
 const parkedGeo = {}, stillMat = new Map();
