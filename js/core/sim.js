@@ -178,7 +178,7 @@ export function reset() {
     pos, vel, q, w: V3(), t: 0,
     flap: fi, flapPos: fi, gear: gearDn, gearPos: gearDn, splArmed: P.spoilers, spl: 0, rev: 0,
     n1, de: deTrim, da: 0, dr: 0, ie: deTrim, steer: 0,
-    gamHold: gam, bankHold: 0, flareTh: null, flareT: 0, trim: deTrim, adot: 0, lastAlpha: alpha, spin: [1, 1, 1], comp: [0, 0, 0],
+    gamHold: gam, bankHold: 0, flareTh: null, flareT: 0, trim: deTrim, adot: 0, lastAlpha: alpha, spin: glide && spawn.kind !== 'runway' ? [0, 0, 0] : [1, 1, 1], comp: [0, 0, 0],
     onGround: spawn.kind === 'runway', wow: [false, false, false], td: null, bounce: false, airAfter: 0, tail: false, crashed: '', done: false,
     calls: new Set(), abrakeCmd: 0, noseFirst: false, offRwy: false, alpha, beta: 0, Vias: V, shake: 0, stallW: false, retard: false, maxComp: 0, lastV: V, tdT: 0, abrake: false,
     landings: 0, airborne: spawn.kind !== 'runway', wheelV: [0, 0, 0], surf: [1, 1, 1], slab: [-1, -1, -1], jolt: 0, wowPrev: [false, false, false], flex: 0, flexV: 0, nzM: 1, head: [0, 0, 0, 0], rpm: rpm0, n1Cmd: n1, thrust: T, detHold: 0, atN1: n1
